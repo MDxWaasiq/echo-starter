@@ -612,33 +612,47 @@ def _extract_json_object(text: str) -> dict:
 
 
 
+
 def _extract_provider_text(payload: dict) -> str:
-    """Extract text from common Responses API output formats."""
+    """Extract text from AdaptionLabs and common Responses API formats."""
+
+    if not isinstance(payload, dict):
+        return ""
+
     direct = payload.get("output_text")
     if isinstance(direct, str) and direct.strip():
         return direct.strip()
+
     collected: list[str] = []
 
     def walk(value):
         if isinstance(value, dict):
             text_value = value.get("text")
-            kind = str(value.get("type") or "").lower()
+
+            # Accept non-empty text regardless of the provider's content type.
             if isinstance(text_value, str) and text_value.strip():
-                if kind in {"", "text", "output_text", "summary_text", "content_text"}:
-                    collected.append(text_value.strip())
+                collected.append(text_value.strip())
+
             for key, child in value.items():
-                if key not in {"text", "output_text"} and isinstance(child, (dict, list)):
-                    walk(child)
+                if key not in {"text", "output_text"}:
+                    if isinstance(child, (dict, list)):
+                        walk(child)
+
         elif isinstance(value, list):
             for child in value:
                 walk(child)
 
     for key in ("output", "choices", "response", "message"):
-        if payload.get(key) is not None:
-            walk(payload[key])
+        value = payload.get(key)
+        if value is not None:
+            walk(value)
+
         if collected:
             break
-    return "\\n".join(dict.fromkeys(collected)).strip()
+
+    # Remove duplicate text while preserving its original order.
+    return "\n".join(dict.fromkeys(collected)).strip()
+
 
 async def _call_adaption(
     instructions: str,
