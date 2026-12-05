@@ -1,0 +1,37 @@
+.env
+.env.*.local
+!.env.example
+node_modules/
+**/node_modules/
+**/out/
+**/dist/
+**/.vite/
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+*.db
+*.sqlite3
+services/api/data/
+data/uploads/*
+!data/uploads/.gitkeep
+.DS_Store
+Thumbs.db
+data/
+# Python virtual environments
+.venv/
+venv/
+
+# Node dependencies and build files
+node_modules/
+dist/
+build/
+out/
+
+# Environment variables and secrets
+.env
+.env.*
+!.env.example
+
+# Editor settings
+.vscode/

@@ -1,0 +1,25 @@
+
+from pathlib import Path
+
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+ROOT_DIR = Path(__file__).resolve().parents[3]
+
+
+class Settings(BaseSettings):
+    model_config = SettingsConfigDict(
+        env_file=str(ROOT_DIR / ".env"),
+        env_file_encoding="utf-8",
+        extra="ignore",
+    )
+
+    deepgram_api_key: str = ""
+    adaption_api_key: str = ""
+    adaption_model: str = "qwen3.5-397b"
+
+    database_url: str = "sqlite+aiosqlite:///./data/echo.db"
+    max_upload_mb: int = 25
+    app_name: str = "ECHO API"
+
+
+settings = Settings()

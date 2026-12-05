@@ -1,0 +1,743 @@
+
+import asyncio
+import hashlib
+import json
+import re
+from datetime import datetime, timezone
+from pathlib import Path
+from urllib.parse import urlencode
+from uuid import uuid4
+from .ai import router as ai_router
+import fitz
+import websockets
+from docx import Document as DocxDocument
+from fastapi import (
+    FastAPI,
+    File,
+    HTTPException,
+    UploadFile,
+    WebSocket,
+    WebSocketDisconnect,
+    Depends,
+)
+from fastapi.middleware.cors import CORSMiddleware
+from pydantic import BaseModel, ConfigDict, Field
+from sqlalchemy import delete, desc, select, update
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from .config import ROOT_DIR, settings
+from .database import SessionLocal, get_db, init_db
+from .models import (
+    Chunk,
+    Document,
+    KnowledgeUnit,
+    Meeting,
+    TranscriptSegment,
+)
+
+UPLOAD_DIR = ROOT_DIR / "data" / "uploads"
+UPLOAD_DIR.mkdir(parents=True, exist_ok=True)
+
+app = FastAPI(
+    title="ECHO API",
+    version="0.2.0",
+    description="Desktop companion and organizational memory API",
+)
+
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=["*"],
+    allow_credentials=False,
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
+app.include_router(ai_router)
+
+@app.on_event("startup")
+async def startup():
+    await init_db()
+
+
+@app.get("/health")
+async def health():
+    return {
+        "status": "ok",
+        "service": "echo-api",
+        "deepgram_configured": bool(settings.deepgram_api_key.strip()),
+    }
+
+
+class MeetingCreate(BaseModel):
+    title: str = Field(default="Untitled meeting", max_length=500)
+    source: str = "desktop"
+
+
+class MeetingOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: str
+    title: str
+    source: str
+    status: str
+    started_at: datetime
+    ended_at: datetime | None = None
+    transcript_text: str = ""
+
+
+class SearchHit(BaseModel):
+    kind: str
+    id: str
+    title: str
+    snippet: str
+    source: str | None = None
+
+
+def split_text(text: str, size: int = 1200, overlap: int = 150) -> list[str]:
+    cleaned = re.sub(r"\n{3,}", "\n\n", text).strip()
+
+    if not cleaned:
+        return []
+
+    chunks = []
+    start = 0
+
+    while start < len(cleaned):
+        end = min(len(cleaned), start + size)
+
+        if end < len(cleaned):
+            boundary = cleaned.rfind(
+                "\n",
+                start + int(size * 0.65),
+                end,
+            )
+            if boundary > start:
+                end = boundary
+
+        chunks.append(cleaned[start:end].strip())
+
+        if end >= len(cleaned):
+            break
+
+        start = max(end - overlap, start + 1)
+
+    return [chunk for chunk in chunks if chunk]
+
+
+def extract_text(filename: str, content: bytes) -> str:
+    suffix = Path(filename).suffix.lower()
+
+    if suffix == ".pdf":
+        with fitz.open(stream=content, filetype="pdf") as pdf:
+            return "\n\n".join(
+                page.get_text("text") for page in pdf
+            )
+
+    if suffix == ".docx":
+        import io
+
+        doc = DocxDocument(io.BytesIO(content))
+        parts = [
+            paragraph.text
+            for paragraph in doc.paragraphs
+            if paragraph.text.strip()
+        ]
+
+        for table in doc.tables:
+            for row in table.rows:
+                parts.append(
+                    " | ".join(cell.text.strip() for cell in row.cells)
+                )
+
+        return "\n".join(parts)
+
+    if suffix in {".txt", ".md"}:
+        return content.decode("utf-8-sig", errors="replace")
+
+    raise HTTPException(
+        status_code=415,
+        detail="Supported file types: PDF, DOCX, TXT and MD",
+    )
+
+
+@app.post("/api/ingest")
+async def ingest_file(
+    file: UploadFile = File(...),
+    db: AsyncSession = Depends(get_db),
+):
+    filename = file.filename or "document"
+    suffix = Path(filename).suffix.lower()
+
+    if suffix not in {".pdf", ".docx", ".txt", ".md"}:
+        raise HTTPException(
+            status_code=415,
+            detail="Supported file types: PDF, DOCX, TXT and MD",
+        )
+
+    max_bytes = settings.max_upload_mb * 1024 * 1024
+    content = await file.read(max_bytes + 1)
+
+    if not content:
+        raise HTTPException(
+            status_code=400,
+            detail="The uploaded file is empty",
+        )
+
+    if len(content) > max_bytes:
+        raise HTTPException(
+            status_code=413,
+            detail=f"File exceeds the {settings.max_upload_mb} MB upload limit",
+        )
+
+    extracted = extract_text(filename, content)
+
+    if not extracted.strip():
+        raise HTTPException(
+            status_code=422,
+            detail="No readable text was found in this document",
+        )
+
+    digest = hashlib.sha256(content).hexdigest()
+
+    existing = await db.scalar(
+        select(Document).where(Document.sha256 == digest)
+    )
+
+    if existing:
+        return {
+            "status": "duplicate",
+            "document_id": existing.id,
+            "filename": existing.filename,
+            "chunks": 0,
+            "message": "This exact file has already been ingested.",
+        }
+
+    safe_name = re.sub(
+        r"[^A-Za-z0-9._-]+",
+        "_",
+        Path(filename).name,
+    )[:120]
+
+    stored_name = f"{uuid4().hex}_{safe_name}"
+    storage_path = UPLOAD_DIR / stored_name
+    storage_path.write_bytes(content)
+
+    document = Document(
+        filename=filename,
+        mime_type=file.content_type,
+        storage_path=str(storage_path.relative_to(ROOT_DIR)),
+        sha256=digest,
+        extracted_text=extracted,
+        status="processed",
+    )
+
+    db.add(document)
+    await db.flush()
+
+    chunks = split_text(extracted)
+
+    for index, chunk in enumerate(chunks):
+        db.add(
+            Chunk(
+                document_id=document.id,
+                chunk_index=index,
+                content=chunk,
+            )
+        )
+
+    await db.commit()
+
+    return {
+        "status": "processed",
+        "document_id": document.id,
+        "filename": document.filename,
+        "characters": len(extracted),
+        "chunks": len(chunks),
+        "preview": extracted[:500],
+    }
+
+
+@app.get("/api/documents")
+async def list_documents(db: AsyncSession = Depends(get_db)):
+    result = await db.scalars(
+        select(Document).order_by(desc(Document.created_at))
+    )
+    documents = list(result.all())
+
+    # Count documents sharing the same SHA-256 hash.
+    hash_counts = {}
+    for document in documents:
+        if document.sha256:
+            hash_counts[document.sha256] = (
+                hash_counts.get(document.sha256, 0) + 1
+            )
+
+    response = []
+
+    for document in documents:
+        file_size = None
+
+        if document.storage_path:
+            stored_path = (ROOT_DIR / document.storage_path).resolve()
+
+            try:
+                if stored_path.is_file():
+                    file_size = stored_path.stat().st_size
+            except OSError:
+                pass
+
+        response.append({
+            "id": document.id,
+            "filename": document.filename,
+            "mime_type": document.mime_type,
+            "status": document.status,
+            "sha256": document.sha256,
+            "created_at": document.created_at,
+            "file_size": file_size,
+            "characters": len(document.extracted_text or ""),
+            "duplicate_count": (
+                hash_counts.get(document.sha256, 1)
+                if document.sha256
+                else 1
+            ),
+        })
+
+    return response
+
+
+@app.delete("/api/documents/{document_id}")
+async def delete_document(
+    document_id: str,
+    db: AsyncSession = Depends(get_db),
+):
+    document = await db.get(Document, document_id)
+
+    if not document:
+        raise HTTPException(
+            status_code=404,
+            detail="Document not found",
+        )
+
+    # Remember the physical file path before deleting the database record.
+    stored_path = None
+
+    if document.storage_path:
+        candidate = (ROOT_DIR / document.storage_path).resolve()
+        upload_root = UPLOAD_DIR.resolve()
+
+        # Never delete files outside ECHO's uploads directory.
+        if candidate.is_relative_to(upload_root):
+            stored_path = candidate
+
+    # Preserve knowledge units and decisions.
+    # Only remove their reference to this document.
+    await db.execute(
+        update(KnowledgeUnit)
+        .where(KnowledgeUnit.source_document_id == document_id)
+        .values(source_document_id=None)
+    )
+
+    # Explicitly delete searchable chunks.
+    await db.execute(
+        delete(Chunk).where(Chunk.document_id == document_id)
+    )
+
+    filename = document.filename
+
+    await db.delete(document)
+    await db.commit()
+
+    # Remove the uploaded file after the database transaction succeeds.
+    if stored_path:
+        try:
+            if stored_path.is_file():
+                stored_path.unlink()
+        except OSError as exc:
+            print(f"[ECHO] Could not remove uploaded file: {exc}")
+
+    return {
+        "status": "deleted",
+        "document_id": document_id,
+        "filename": filename,
+        "message": "Document and searchable chunks deleted.",
+    }
+
+@app.get("/api/search")
+async def search_memory(
+    q: str,
+    limit: int = 10,
+    db: AsyncSession = Depends(get_db),
+):
+    query = q.strip()
+
+    if len(query) < 2:
+        raise HTTPException(
+            status_code=400,
+            detail="Search query must contain at least 2 characters",
+        )
+
+    limit = max(1, min(limit, 30))
+    pattern = f"%{query}%"
+
+    chunk_rows = (
+        await db.execute(
+            select(Chunk, Document)
+            .join(Document, Chunk.document_id == Document.id)
+            .where(Chunk.content.ilike(pattern))
+            .limit(limit)
+        )
+    ).all()
+
+    meeting_rows = (
+        await db.execute(
+            select(Meeting)
+            .where(Meeting.transcript_text.ilike(pattern))
+            .order_by(desc(Meeting.started_at))
+            .limit(limit)
+        )
+    ).scalars().all()
+
+    hits = []
+
+    for chunk, document in chunk_rows:
+        position = chunk.content.lower().find(query.lower())
+        start = max(0, position - 130) if position >= 0 else 0
+
+        hits.append({
+            "kind": "document",
+            "id": document.id,
+            "title": document.filename,
+            "snippet": chunk.content[start:start + 360],
+            "source": "uploaded document",
+        })
+
+    for meeting in meeting_rows:
+        position = meeting.transcript_text.lower().find(query.lower())
+        start = max(0, position - 130) if position >= 0 else 0
+
+        hits.append({
+            "kind": "meeting",
+            "id": meeting.id,
+            "title": meeting.title,
+            "snippet": meeting.transcript_text[start:start + 360],
+            "source": "meeting transcript",
+        })
+
+    return {
+        "query": query,
+        "count": len(hits),
+        "results": hits[:limit],
+    }
+
+
+@app.post("/api/meetings", response_model=MeetingOut)
+async def create_meeting(
+    payload: MeetingCreate,
+    db: AsyncSession = Depends(get_db),
+):
+    meeting = Meeting(
+        title=payload.title.strip() or "Untitled meeting",
+        source=payload.source,
+        status="recording",
+        transcript_text="",
+    )
+
+    db.add(meeting)
+    await db.commit()
+    await db.refresh(meeting)
+
+    return meeting
+
+
+@app.get("/api/meetings", response_model=list[MeetingOut])
+async def list_meetings(db: AsyncSession = Depends(get_db)):
+    result = await db.scalars(
+        select(Meeting)
+        .order_by(desc(Meeting.started_at))
+        .limit(50)
+    )
+
+    return list(result.all())
+
+
+@app.get("/api/meetings/{meeting_id}", response_model=MeetingOut)
+async def get_meeting(
+    meeting_id: str,
+    db: AsyncSession = Depends(get_db),
+):
+    meeting = await db.get(Meeting, meeting_id)
+
+    if not meeting:
+        raise HTTPException(
+            status_code=404,
+            detail="Meeting not found",
+        )
+
+    return meeting
+
+
+@app.post("/api/meetings/{meeting_id}/finish", response_model=MeetingOut)
+async def finish_meeting(
+    meeting_id: str,
+    db: AsyncSession = Depends(get_db),
+):
+    meeting = await db.get(Meeting, meeting_id)
+
+    if not meeting:
+        raise HTTPException(
+            status_code=404,
+            detail="Meeting not found",
+        )
+
+    if meeting.status != "completed":
+        # Rebuild the transcript from saved final segments before completion.
+        segments = (
+            await db.scalars(
+                select(TranscriptSegment)
+                .where(TranscriptSegment.meeting_id == meeting_id)
+                .where(TranscriptSegment.is_final.is_(True))
+                .order_by(TranscriptSegment.created_at)
+            )
+        ).all()
+
+        meeting.transcript_text = " ".join(
+            segment.text.strip()
+            for segment in segments
+            if segment.text.strip()
+        ).strip()
+
+        meeting.status = "completed"
+        meeting.ended_at = datetime.now(timezone.utc)
+
+        await db.commit()
+        await db.refresh(meeting)
+
+    return meeting
+
+
+@app.websocket("/ws/transcribe")
+async def transcribe_socket(websocket: WebSocket):
+    await websocket.accept()
+
+    meeting_id = websocket.query_params.get("meeting_id")
+
+    api_key = settings.deepgram_api_key.strip()
+
+    if not api_key:
+        await websocket.send_json({
+            "type": "error",
+            "message": "DEEPGRAM_API_KEY is missing from the root .env file.",
+        })
+        await websocket.close(code=1011)
+        return
+
+    params = {
+        "model": "nova-3",
+        "encoding": "linear16",
+        "sample_rate": "16000",
+        "channels": "1",
+        "interim_results": "true",
+        "smart_format": "true",
+        "endpointing": "300",
+        "utterance_end_ms": "1000",
+        "vad_events": "true",
+    }
+
+    url = "wss://api.deepgram.com/v1/listen?" + urlencode(params)
+
+    try:
+        async with websockets.connect(
+            url,
+            additional_headers={
+                "Authorization": f"Token {api_key}",
+            },
+            open_timeout=30,
+            close_timeout=5,
+            ping_interval=20,
+            ping_timeout=20,
+            max_size=8 * 1024 * 1024,
+        ) as deepgram:
+
+            await websocket.send_json({
+                "type": "connected",
+                "provider": "deepgram",
+            })
+
+            async def save_final_transcript(data):
+                alternatives = (
+                    data.get("channel", {})
+                    .get("alternatives", [])
+                )
+
+                transcript = (
+                    alternatives[0].get("transcript", "").strip()
+                    if alternatives
+                    else ""
+                )
+
+                if not transcript:
+                    return
+
+                is_final = bool(data.get("is_final"))
+
+                await websocket.send_json({
+                    "type": "transcript",
+                    "text": transcript,
+                    "is_final": is_final,
+                    "speech_final": bool(data.get("speech_final")),
+                    "start": data.get("start"),
+                    "duration": data.get("duration"),
+                })
+
+                if not is_final or not meeting_id:
+                    return
+
+                async with SessionLocal() as db:
+                    meeting = await db.get(Meeting, meeting_id)
+
+                    if not meeting or meeting.status != "recording":
+                        return
+
+                    segment = TranscriptSegment(
+                        meeting_id=meeting_id,
+                        text=transcript,
+                        start_seconds=data.get("start"),
+                        duration_seconds=data.get("duration"),
+                        is_final=True,
+                    )
+
+                    db.add(segment)
+
+                    existing_text = meeting.transcript_text.strip()
+                    meeting.transcript_text = (
+                        f"{existing_text} {transcript}".strip()
+                    )
+
+                    await db.commit()
+
+            async def send_audio():
+                while True:
+                    message = await websocket.receive()
+
+                    if message["type"] == "websocket.disconnect":
+                        break
+
+                    audio_bytes = message.get("bytes")
+
+                    if audio_bytes:
+                        await deepgram.send(audio_bytes)
+
+                    text_message = message.get("text")
+
+                    if text_message:
+                        try:
+                            control = json.loads(text_message)
+                        except json.JSONDecodeError:
+                            continue
+
+                        if control.get("type") == "close":
+                            # Request Deepgram to flush its final results.
+                            await deepgram.send(
+                                json.dumps({"type": "CloseStream"})
+                            )
+                            break
+
+            async def receive_transcripts():
+                async for raw in deepgram:
+                    try:
+                        data = json.loads(raw)
+                    except json.JSONDecodeError:
+                        continue
+
+                    message_type = data.get("type")
+
+                    if message_type == "Results":
+                        await save_final_transcript(data)
+
+                    elif message_type == "Error":
+                        description = (
+                            data.get("description")
+                            or data.get("message")
+                            or "Deepgram transcription error"
+                        )
+
+                        await websocket.send_json({
+                            "type": "error",
+                            "message": description,
+                        })
+
+                    elif message_type == "Metadata":
+                        await websocket.send_json({
+                            "type": "metadata",
+                            "request_id": data.get("request_id"),
+                        })
+
+            sender = asyncio.create_task(send_audio())
+            receiver = asyncio.create_task(receive_transcripts())
+
+            done, pending = await asyncio.wait(
+                {sender, receiver},
+                return_when=asyncio.FIRST_COMPLETED,
+            )
+
+            if sender in done:
+                sender_error = sender.exception()
+
+                if sender_error:
+                    raise sender_error
+
+                # Do not immediately cancel the receiver. Deepgram may still
+                # be sending final transcript results after CloseStream.
+                try:
+                    await asyncio.wait_for(receiver, timeout=8)
+                except asyncio.TimeoutError:
+                    receiver.cancel()
+                    await asyncio.gather(
+                        receiver,
+                        return_exceptions=True,
+                    )
+
+            else:
+                # Deepgram closed first; stop waiting for browser audio.
+                sender.cancel()
+                await asyncio.gather(
+                    sender,
+                    return_exceptions=True,
+                )
+
+                receiver_error = receiver.exception()
+
+                if receiver_error:
+                    raise receiver_error
+
+            for task in pending:
+                if not task.done():
+                    task.cancel()
+
+            await asyncio.gather(
+                *pending,
+                return_exceptions=True,
+            )
+
+    except WebSocketDisconnect:
+        pass
+
+    except Exception as exc:
+        error_message = str(exc)
+        print(f"[ECHO] Deepgram transcription error: {error_message}")
+
+        try:
+            await websocket.send_json({
+                "type": "error",
+                "message": (
+                    "Deepgram connection failed: "
+                    + error_message[:400]
+                )
+            })
+        except Exception:
+            pass
+
+    finally:
+        try:
+            await websocket.close()
+        except Exception:
+            pass

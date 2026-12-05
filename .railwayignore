@@ -1,0 +1,17 @@
+﻿.env
+.env.*
+!.env.example
+data/
+**/data/
+apps/desktop/
+node_modules/
+**/node_modules/
+.venv/
+venv/
+**/__pycache__/
+**/*.pyc
+**/dist/
+**/out/
+**/.vite/
+.git/
+*.log

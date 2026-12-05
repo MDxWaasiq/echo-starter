@@ -1,0 +1,19 @@
+{
+  "name": "echo-organizational-memory",
+  "private": true,
+  "version": "0.1.0",
+  "description": "ECHO desktop companion and organizational memory starter",
+  "workspaces": [
+    "apps/desktop"
+  ],
+  "scripts": {
+    "dev:desktop": "npm --workspace apps/desktop run dev",
+    "build:desktop": "npm --workspace apps/desktop run build",
+    "start:api": "uvicorn echo_api.main:app --app-dir services/api --host 127.0.0.1 --port 8000 --reload",
+    "check:api": "python -m compileall services/api/echo_api"
+  },
+  "allowScripts": {
+    "electron@36.9.5": true,
+    "esbuild@0.25.12": true
+  }
+}
