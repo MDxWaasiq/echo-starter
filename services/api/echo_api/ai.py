@@ -676,6 +676,15 @@ async def _call_adaption(
                 json=request_body,
             )
 
+            print(
+                "[ECHO DEBUG] AdaptionLabs HTTP:",
+                response.status_code,
+                "Content-Type:",
+                response.headers.get("content-type"),
+                "Response bytes:",
+                len(response.content),
+            )
+
         if response.status_code >= 400:
             raise HTTPException(
                 status_code=502,
