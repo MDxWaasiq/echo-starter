@@ -19,6 +19,7 @@ let capsLockPressed = false
 // after an expanded answer is dismissed.
 let compactWidgetBounds: Electron.Rectangle | null = null
 let widgetExpanded = false
+let widgetMode: 'compact' | 'answer' | 'meeting' = 'compact'
 
 const isDev = Boolean(process.env.ELECTRON_RENDERER_URL)
 const rendererUrl = process.env.ELECTRON_RENDERER_URL
@@ -32,6 +33,11 @@ const WIDGET_DEFAULT = {
 const WIDGET_EXPANDED = {
   width: 1040,
   height: 620,
+}
+
+const WIDGET_ANSWER = {
+  width: 440,
+  height: 360,
 }
 
 function rendererTarget(view?: string) {
@@ -75,19 +81,24 @@ function clampToWorkArea(
   }
 }
 
-function resizeWidget(expanded: boolean) {
+function resizeWidget(mode: 'compact' | 'answer' | 'meeting') {
   if (!widgetWindow || widgetWindow.isDestroyed()) return
-  if (widgetExpanded === expanded) return
+  if (widgetMode === mode) return
+  const expanded = mode !== 'compact'
 
   const currentBounds = widgetWindow.getBounds()
 
   if (expanded) {
-    compactWidgetBounds = { ...currentBounds }
+    if (!widgetExpanded) compactWidgetBounds = { ...currentBounds }
     widgetExpanded = true
+    widgetMode = mode
 
     const display = screen.getDisplayMatching(currentBounds)
-    const targetWidth = Math.min(WIDGET_EXPANDED.width, Math.max(760, display.workArea.width - 24))
-    const targetHeight = Math.min(WIDGET_EXPANDED.height, Math.max(500, display.workArea.height - 24))
+    const target = mode === 'meeting' ? WIDGET_EXPANDED : WIDGET_ANSWER
+    const minWidth = mode === 'meeting' ? 760 : WIDGET_ANSWER.width
+    const minHeight = mode === 'meeting' ? 500 : WIDGET_ANSWER.height
+    const targetWidth = Math.min(target.width, Math.max(minWidth, display.workArea.width - 24))
+    const targetHeight = Math.min(target.height, Math.max(minHeight, display.workArea.height - 24))
     const nextBounds = clampToWorkArea(
       currentBounds,
       display.workArea,
@@ -95,13 +106,14 @@ function resizeWidget(expanded: boolean) {
       targetHeight,
     )
 
-    widgetWindow.setMinimumSize(760, 500)
+    widgetWindow.setMinimumSize(minWidth, minHeight)
     widgetWindow.setMaximumSize(0, 0)
     widgetWindow.setBounds(nextBounds, true)
     return
   }
 
   widgetExpanded = false
+  widgetMode = 'compact'
 
   const restore = compactWidgetBounds
   compactWidgetBounds = null
@@ -180,6 +192,7 @@ function createWidget() {
   })
 
   widgetExpanded = false
+  widgetMode = 'compact'
   compactWidgetBounds = null
 
   widgetWindow.setMenuBarVisibility(false)

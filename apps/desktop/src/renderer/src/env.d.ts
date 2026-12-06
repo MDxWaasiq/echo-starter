@@ -9,6 +9,7 @@ interface Window {
     manualPttStart: () => Promise<void>
     manualPttStop: () => Promise<void>
     appVersion: () => Promise<string>
+    resizeWidget: (mode: 'compact' | 'answer' | 'meeting') => Promise<void>
     onPttStart: (callback: () => void) => () => void
     onPttStop: (callback: () => void) => () => void
   }

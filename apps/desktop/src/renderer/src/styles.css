@@ -1444,3 +1444,59 @@ body:has(.orb-shell.has-ptt-answer),
 .timeline-list{position:relative;display:flex;flex-direction:column;gap:12px;padding-left:23px}.timeline-list:before{content:'';position:absolute;left:7px;top:12px;bottom:14px;width:2px;background:#e0e8f0}
 .timeline-event{position:relative}.timeline-marker{position:absolute;left:-22px;top:18px;width:12px;height:12px;border:3px solid #fff;border-radius:50%;background:#548ab7;box-shadow:0 0 0 1px #c9d9e8}.marker-decision{background:#8a72bd}.marker-meeting{background:#4e9a82}.marker-document{background:#548ab7}.timeline-event-card>p{font-size:11px;line-height:1.55;color:#687b8e;white-space:pre-wrap;overflow-wrap:anywhere;margin:8px 0}
 @media(max-width:650px){.ledger-summary{grid-template-columns:1fr}.timeline-toolbar{align-items:flex-start;gap:10px;flex-direction:column}}
+
+/* Keep private voice Q&A compact; the live meeting keeps its wide workspace. */
+html:has(.orb-shell.has-ptt-answer),
+body:has(.orb-shell.has-ptt-answer),
+#root:has(.orb-shell.has-ptt-answer) {
+  width: 440px !important;
+  height: 360px !important;
+  min-width: 0 !important;
+  min-height: 0 !important;
+  max-width: 440px !important;
+  max-height: 360px !important;
+  overflow: hidden !important;
+}
+.orb-shell.has-ptt-answer {
+  width: 100% !important;
+  height: 100% !important;
+  min-width: 0 !important;
+  min-height: 0 !important;
+  max-width: none !important;
+  max-height: none !important;
+  overflow: hidden !important;
+}
+.orb-shell.has-ptt-answer .ptt-answer-panel {
+  flex: 1 1 auto !important;
+  width: 100% !important;
+  max-height: none !important;
+  min-height: 0 !important;
+  overflow-x: hidden !important;
+  overflow-y: auto !important;
+  margin-top: 12px !important;
+  padding: 12px 14px !important;
+}
+.ptt-question {
+  padding-bottom: 9px;
+}
+.ptt-question p {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+}
+.ptt-answer-label,
+.ptt-sources > span {
+  color: #7eadd8;
+  font-size: 9px;
+  font-weight: 800;
+  letter-spacing: .15em;
+}
+.ptt-response > p {
+  margin-top: 5px;
+}
+.ptt-sources {
+  gap: 4px;
+  margin-top: 9px;
+  padding-top: 8px;
+}

@@ -23,10 +23,9 @@ const echoApi = {
     ipcRenderer.invoke('echo:ptt-manual-stop'),
 
   // Dynamically resize the floating widget.
-  // expanded = true  -> 400 x 520
-  // expanded = false -> 180 x 180
-  resizeWidget: (expanded: boolean) =>
-    ipcRenderer.invoke('echo:resize-widget', expanded),
+  // Compact widget, private answer panel, or live meeting workspace.
+  resizeWidget: (mode: 'compact' | 'answer' | 'meeting') =>
+    ipcRenderer.invoke('echo:resize-widget', mode),
 
   // Application information
   appVersion: () =>

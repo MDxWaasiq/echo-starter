@@ -238,15 +238,19 @@ function App() {
   useEffect(() => {
     if (isDashboard) return
 
-    const expanded = Boolean(recording || meetingStarting || voiceQuestion || voiceThinking || voiceAnswer)
+    const widgetMode = recording || meetingStarting
+      ? 'meeting'
+      : voiceActive || voiceQuestion || voiceThinking || voiceAnswer
+        ? 'answer'
+        : 'compact'
     const echoWindow = window as Window & {
       echo?: {
-        resizeWidget?: (expanded: boolean) => Promise<void>
+        resizeWidget?: (mode: 'compact' | 'answer' | 'meeting') => Promise<void>
       }
     }
 
-    void echoWindow.echo?.resizeWidget?.(expanded)
-  }, [isDashboard, recording, meetingStarting, voiceQuestion, voiceThinking, voiceAnswer])
+    void echoWindow.echo?.resizeWidget?.(widgetMode)
+  }, [isDashboard, recording, meetingStarting, voiceActive, voiceQuestion, voiceThinking, voiceAnswer])
 
   // Live meeting intelligence: keep the latest transcript flowing to the API.
   // The backend persists each snapshot, so it becomes searchable memory for later meetings.
@@ -417,9 +421,11 @@ function App() {
       interimRef.current = ''
       setTranscript(transcriptRef.current)
       setInterim('')
+      setVoiceQuestion(transcriptRef.current)
     } else {
       interimRef.current = event.text
       setInterim(event.text)
+      setVoiceQuestion(`${transcriptRef.current} ${event.text}`.trim())
     }
   }
 
@@ -1639,21 +1645,30 @@ function App() {
         </section>
       )}
 
-      {(voiceQuestion || voiceThinking || voiceAnswer) && (
+      {(voiceActive || voiceQuestion || voiceThinking || voiceAnswer) && (
         <section className="ptt-answer-panel">
+          <div className="ptt-question" aria-live="polite" aria-atomic="true">
+            <span>QUESTION</span>
+            <p>{voiceQuestion || (voiceActive ? 'Listening…' : 'Your question will appear here.')}</p>
+          </div>
           {voiceThinking ? (
-            <div className="ptt-thinking"><LoaderCircle size={14} className="spin" /> Searching…</div>
+            <div className="ptt-thinking"><LoaderCircle size={14} className="spin" /> Searching memory…</div>
           ) : voiceAnswer ? (
             <div className="ptt-response">
+              <span className="ptt-answer-label">ANSWER</span>
               <p>{voiceAnswer}</p>
-              {voiceAnswerSources.length > 0 && (
-                <div className="ptt-sources">
-                  <small>Source: {voiceAnswerSources.slice(0, 2).map(source => source.title || source.source).join(' · ')}</small>
-                </div>
-              )}
+              <div className="ptt-sources">
+                <span>SOURCE</span>
+                <small>{voiceAnswerSources.length > 0
+                  ? voiceAnswerSources.slice(0, 2).map(source => {
+                    const kind = source.kind === 'meeting' ? 'Meeting' : source.kind === 'document' ? 'Document' : 'Memory'
+                    return `${kind} · ${source.title || source.source}`
+                  }).join(' · ')
+                  : 'No supporting source found in ECHO memory.'}</small>
+              </div>
             </div>
           ) : null}
-          <button className="ptt-dismiss" onClick={() => { setVoiceQuestion(''); setVoiceAnswer(''); setVoiceAnswerSources([]); setVoiceThinking(false) }} aria-label="Dismiss answer"> <X size={13} /> </button>
+          <button className="ptt-dismiss" onClick={() => { setVoiceQuestion(''); setVoiceAnswer(''); setVoiceAnswerSources([]); setVoiceThinking(false); setVoiceActive(false) }} aria-label="Dismiss answer"> <X size={13} /> </button>
         </section>
       )}
 
