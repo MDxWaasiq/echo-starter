@@ -1,6 +1,7 @@
 import httpx
 
 import asyncio
+from contextlib import asynccontextmanager
 import hashlib
 import json
 import re
@@ -23,11 +24,11 @@ from fastapi import (
 )
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, ConfigDict, Field
-from sqlalchemy import delete, desc, select, update
+from sqlalchemy import delete, desc, select, text, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from .config import ROOT_DIR, settings
-from .database import SessionLocal, get_db, init_db
+from .config import settings
+from .database import SessionLocal, engine, get_db, init_db
 from .models import (
     Chunk,
     Document,
@@ -36,15 +37,16 @@ from .models import (
     TranscriptSegment,
 )
 
-UPLOAD_DIR = ROOT_DIR / "data" / "uploads"
-UPLOAD_DIR.mkdir(parents=True, exist_ok=True)
 
 
 def supabase_storage_enabled() -> bool:
-    return bool(
-        settings.supabase_url.strip()
-        and settings.supabase_service_role_key.strip()
-    )
+    if not settings.supabase_url.strip():
+        raise RuntimeError("SUPABASE_URL is missing.")
+
+    if not settings.supabase_service_role_key.strip():
+        raise RuntimeError("SUPABASE_SERVICE_ROLE_KEY is missing.")
+
+    return True
 
 
 def supabase_storage_url(object_path: str) -> str:
@@ -118,10 +120,18 @@ async def delete_from_supabase(object_path: str) -> None:
         )
 
 
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    # Fail startup if the cloud database is unavailable or schema creation fails.
+    await init_db()
+    yield
+
+
 app = FastAPI(
     title="ECHO API",
     version="0.2.0",
     description="Desktop companion and organizational memory API",
+    lifespan=lifespan,
 )
 
 app.add_middleware(
@@ -133,17 +143,28 @@ app.add_middleware(
 )
 app.include_router(ai_router)
 
-@app.on_event("startup")
-async def startup():
-    await init_db()
-
-
 @app.get("/health")
 async def health():
+    # Railway receives a failure status if PostgreSQL cannot answer.
+    try:
+        async with engine.connect() as connection:
+            await connection.execute(text("SELECT 1"))
+    except Exception:
+        raise HTTPException(
+            status_code=503,
+            detail="Database is unavailable",
+        )
+
     return {
         "status": "ok",
         "service": "echo-api",
+        "database": "connected",
         "deepgram_configured": bool(settings.deepgram_api_key.strip()),
+        "adaption_configured": bool(settings.adaption_api_key.strip()),
+        "supabase_storage_configured": bool(
+            settings.supabase_url.strip()
+            and settings.supabase_service_role_key.strip()
+        ),
     }
 
 
@@ -253,6 +274,15 @@ async def ingest_file(
             detail="Supported file types: PDF, DOCX, TXT and MD",
         )
 
+    if settings.max_upload_mb < 1:
+        raise HTTPException(status_code=500, detail="Invalid server upload limit")
+
+    # Validate cloud storage configuration before accepting the file.
+    try:
+        supabase_storage_enabled()
+    except RuntimeError as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
+
     max_bytes = settings.max_upload_mb * 1024 * 1024
     content = await file.read(max_bytes + 1)
 
@@ -300,44 +330,49 @@ async def ingest_file(
     
     stored_name = f"{uuid4().hex}_{safe_name}"
 
-    if supabase_storage_enabled():
-        storage_path = f"documents/{stored_name}"
+    supabase_storage_enabled()
 
-        await upload_to_supabase(
-            object_path=storage_path,
-            content=content,
-            content_type=file.content_type,
-        )
-    else:
-        local_path = UPLOAD_DIR / stored_name
-        local_path.write_bytes(content)
-        storage_path = str(local_path.relative_to(ROOT_DIR))
+    storage_path = f"documents/{stored_name}"
 
-
-    document = Document(
-        filename=filename,
-        mime_type=file.content_type,
-        storage_path=storage_path,
-        sha256=digest,
-        extracted_text=extracted,
-        status="processed",
+    await upload_to_supabase(
+        object_path=storage_path,
+        content=content,
+        content_type=file.content_type,
     )
 
-    db.add(document)
-    await db.flush()
-
-    chunks = split_text(extracted)
-
-    for index, chunk in enumerate(chunks):
-        db.add(
-            Chunk(
-                document_id=document.id,
-                chunk_index=index,
-                content=chunk,
-            )
+    try:
+        document = Document(
+            filename=filename,
+            mime_type=file.content_type,
+            storage_path=storage_path,
+            sha256=digest,
+            extracted_text=extracted,
+            status="processed",
         )
 
-    await db.commit()
+        db.add(document)
+        await db.flush()
+
+        chunks = split_text(extracted)
+        for index, chunk in enumerate(chunks):
+            db.add(
+                Chunk(
+                    document_id=document.id,
+                    chunk_index=index,
+                    content=chunk,
+                )
+            )
+
+        await db.commit()
+        await db.refresh(document)
+    except Exception:
+        await db.rollback()
+        # Avoid leaving an uploaded object behind if the DB transaction fails.
+        try:
+            await delete_from_supabase(storage_path)
+        except Exception as cleanup_error:
+            print(f"[ECHO] Storage cleanup required for {storage_path}: {cleanup_error}")
+        raise
 
     return {
         "status": "processed",
@@ -367,16 +402,10 @@ async def list_documents(db: AsyncSession = Depends(get_db)):
     response = []
 
     for document in documents:
+        # File bytes are stored in Supabase Storage, not on the API server.
+        # This field remains null because the current Document model does not
+        # persist the original file size.
         file_size = None
-
-        if document.storage_path and not document.storage_path.startswith("documents/"):
-            stored_path = (ROOT_DIR / document.storage_path).resolve()
-
-            try:
-                if stored_path.is_file():
-                    file_size = stored_path.stat().st_size
-            except OSError:
-                pass
 
         response.append({
             "id": document.id,
@@ -411,20 +440,8 @@ async def delete_document(
         )
 
     
-    # Determine whether the file is stored locally or in Supabase.
-    stored_path = None
-    cloud_object_path = None
-
-    if document.storage_path:
-        if document.storage_path.startswith("documents/"):
-            cloud_object_path = document.storage_path
-        else:
-            candidate = (ROOT_DIR / document.storage_path).resolve()
-            upload_root = UPLOAD_DIR.resolve()
-
-            if candidate.is_relative_to(upload_root):
-                stored_path = candidate
-
+    # All document files are stored in Supabase Storage.
+    cloud_object_path = document.storage_path
 
     # Preserve knowledge units and decisions.
     # Only remove their reference to this document.
@@ -444,22 +461,29 @@ async def delete_document(
     await db.delete(document)
     await db.commit()
 
-    # Remove the uploaded file after the database transaction succeeds.
+    # The database deletion is committed. Cloud cleanup is attempted afterward;
+    # if Storage is temporarily unavailable, report the orphan for later cleanup.
+    storage_deleted = True
     if cloud_object_path:
-        await delete_from_supabase(cloud_object_path)
-
-    elif stored_path:
         try:
-            if stored_path.is_file():
-                stored_path.unlink()
-        except OSError as exc:
-            print(f"[ECHO] Could not remove uploaded file: {exc}")
+            await delete_from_supabase(cloud_object_path)
+        except Exception as cleanup_error:
+            storage_deleted = False
+            print(
+                f"[ECHO] Storage cleanup pending for {cloud_object_path}: "
+                f"{cleanup_error}"
+            )
 
     return {
         "status": "deleted",
         "document_id": document_id,
         "filename": filename,
-        "message": "Document and searchable chunks deleted.",
+        "storage_deleted": storage_deleted,
+        "message": (
+            "Document and searchable chunks deleted."
+            if storage_deleted
+            else "Database record deleted; cloud file cleanup is pending."
+        ),
     }
 
 @app.get("/api/search")
@@ -626,7 +650,7 @@ async def transcribe_socket(websocket: WebSocket):
     if not api_key:
         await websocket.send_json({
             "type": "error",
-            "message": "DEEPGRAM_API_KEY is missing from the root .env file.",
+            "message": "DEEPGRAM_API_KEY is not configured on the server.",
         })
         await websocket.close(code=1011)
         return
@@ -829,10 +853,7 @@ async def transcribe_socket(websocket: WebSocket):
         try:
             await websocket.send_json({
                 "type": "error",
-                "message": (
-                    "Deepgram connection failed: "
-                    + error_message[:400]
-                )
+                "message": "The transcription provider connection failed. Check the server logs.",
             })
         except Exception:
             pass

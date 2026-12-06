@@ -1422,3 +1422,150 @@ STRICT OUTPUT:
         "sources": sources,
         "model": result.get("model", settings.adaption_model),
     }
+
+
+# ---------------------------------------------------------------------------
+# DECISION LEDGER + MEMORY TIMELINE
+# ---------------------------------------------------------------------------
+
+from sqlalchemy import asc
+from .models import Relationship
+
+
+@router.get("/api/decisions")
+async def list_decision_ledger(db: AsyncSession = Depends(get_db)):
+    """List persisted decisions with their source evidence and recorded links."""
+    rows = (await db.execute(
+        select(Decision, KnowledgeUnit)
+        .join(KnowledgeUnit, Decision.knowledge_unit_id == KnowledgeUnit.id)
+        .order_by(desc(Decision.decided_at), desc(KnowledgeUnit.created_at))
+        .limit(300)
+    )).all()
+    result = []
+    for decision, unit in rows:
+        source_type = "knowledge"
+        source_id = None
+        source_title = unit.title or unit.unit_type or "Knowledge record"
+        if unit.source_meeting_id:
+            source_type = "meeting"
+            source_id = unit.source_meeting_id
+            source = await db.get(Meeting, source_id)
+            if source:
+                source_title = source.title or "Meeting"
+        elif unit.source_document_id:
+            source_type = "document"
+            source_id = unit.source_document_id
+            source = await db.get(Document, source_id)
+            if source:
+                source_title = source.filename or source_title
+        linked = (await db.scalars(
+            select(Relationship).where(
+                or_(Relationship.from_unit_id == unit.id, Relationship.to_unit_id == unit.id)
+            )
+        )).all()
+        relations = []
+        for rel in linked:
+            other_id = rel.to_unit_id if rel.from_unit_id == unit.id else rel.from_unit_id
+            other_unit = await db.get(KnowledgeUnit, other_id)
+            other_decision = (await db.scalars(
+                select(Decision).where(Decision.knowledge_unit_id == other_id)
+            )).first()
+            relations.append({
+                "relation": rel.relation_type,
+                "related_decision": (other_decision.decision_text if other_decision else (other_unit.title if other_unit else "Related memory")),
+                "explanation": rel.explanation,
+            })
+        result.append({
+            "id": decision.id,
+            "decision": decision.decision_text,
+            "rationale": decision.rationale or [],
+            "alternatives": decision.alternatives or [],
+            "assumptions": decision.assumptions or [],
+            "owner": decision.owner_name,
+            "status": decision.status,
+            "decided_at": decision.decided_at.isoformat() if decision.decided_at else None,
+            "created_at": unit.created_at.isoformat() if unit.created_at else None,
+            "source": unit.source_excerpt or unit.content,
+            "source_type": source_type,
+            "source_id": source_id,
+            "source_title": source_title,
+            "confidence": unit.confidence,
+            "relationships": relations,
+        })
+    return result
+
+
+@router.get("/api/memory/timeline")
+async def memory_timeline(limit: int = 150, db: AsyncSession = Depends(get_db)):
+    """Return chronological memory events. Event time and ingestion time stay distinct."""
+    limit = max(1, min(limit, 500))
+    events: list[dict] = []
+
+    units = (await db.scalars(
+        select(KnowledgeUnit).order_by(desc(KnowledgeUnit.created_at)).limit(limit)
+    )).all()
+    for unit in units:
+        unit_decision = (await db.scalars(
+            select(Decision).where(Decision.knowledge_unit_id == unit.id)
+        )).first()
+        source_type = "knowledge"
+        source_id = None
+        source_title = unit.title or unit.unit_type or "Knowledge record"
+        if unit.source_meeting_id:
+            source_type, source_id = "meeting", unit.source_meeting_id
+            source = await db.get(Meeting, source_id)
+            if source: source_title = source.title or "Meeting"
+        elif unit.source_document_id:
+            source_type, source_id = "document", unit.source_document_id
+            source = await db.get(Document, source_id)
+            if source: source_title = source.filename or source_title
+        events.append({
+            "id": unit.id,
+            "type": "decision" if unit_decision else "knowledge",
+            "title": (unit_decision.decision_text if unit_decision else (unit.title or unit.unit_type or "Knowledge memory")),
+            "content": (unit.source_excerpt or unit.content or "")[:1400],
+            "status": unit_decision.status if unit_decision else unit.status,
+            "event_at": (unit.valid_from or (unit_decision.decided_at if unit_decision else None) or unit.created_at).isoformat() if (unit.valid_from or (unit_decision.decided_at if unit_decision else None) or unit.created_at) else None,
+            "ingested_at": unit.created_at.isoformat() if unit.created_at else None,
+            "source_type": source_type,
+            "source_id": source_id,
+            "source_title": source_title,
+            "confidence": unit.confidence,
+        })
+
+    meetings = (await db.scalars(
+        select(Meeting).order_by(desc(Meeting.started_at)).limit(limit)
+    )).all()
+    for meeting in meetings:
+        if not (meeting.transcript_text or meeting.summary):
+            continue
+        events.append({
+            "id": meeting.id, "type": "meeting",
+            "title": meeting.title or "Untitled meeting",
+            "content": (meeting.summary or meeting.transcript_text or "")[:1400],
+            "status": meeting.status,
+            "event_at": meeting.started_at.isoformat() if meeting.started_at else None,
+            "ingested_at": meeting.started_at.isoformat() if meeting.started_at else None,
+            "source_type": "meeting", "source_id": meeting.id,
+            "source_title": meeting.title or "Meeting", "confidence": None,
+        })
+
+    documents = (await db.scalars(
+        select(Document).order_by(desc(Document.created_at)).limit(limit)
+    )).all()
+    for document in documents:
+        events.append({
+            "id": document.id, "type": "document",
+            "title": document.filename,
+            "content": (document.extracted_text or "")[:1400],
+            "status": document.status,
+            "event_at": document.created_at.isoformat() if document.created_at else None,
+            "ingested_at": document.created_at.isoformat() if document.created_at else None,
+            "source_type": "document", "source_id": document.id,
+            "source_title": document.filename, "confidence": None,
+        })
+
+    def sort_key(event):
+        return event.get("event_at") or event.get("ingested_at") or ""
+    events.sort(key=sort_key, reverse=True)
+    return events[:limit]

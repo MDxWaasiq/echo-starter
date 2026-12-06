@@ -17,7 +17,8 @@ class Settings(BaseSettings):
     adaption_api_key: str = ""
     adaption_model: str = "qwen3.5-397b"
 
-    database_url: str = "sqlite+aiosqlite:///./data/echo.db"
+    # Cloud PostgreSQL is mandatory.
+    database_url: str = ""
 
     # Supabase Storage
     supabase_url: str = ""

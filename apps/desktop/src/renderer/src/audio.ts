@@ -7,8 +7,8 @@ export type TranscriptEvent = {
   message?: string
 }
 
-const API_BASE =
-  import.meta.env.VITE_API_BASE_URL || 'http://127.0.0.1:8000'
+// All transcription traffic goes to the deployed Railway API.
+const API_BASE = 'https://echo-api-production-11e9716f.up.railway.app'
 
 const WS_BASE = API_BASE.replace(/^http/, 'ws')
 
@@ -176,7 +176,7 @@ function waitForSocketOpen(ws: WebSocket): Promise<void> {
       cleanup()
       reject(
         new Error(
-          'Could not connect to the ECHO API at http://127.0.0.1:8000.',
+          'Could not connect to the cloud ECHO API. Check your internet connection and the Railway service.',
         ),
       )
     }

@@ -1,6 +1,4 @@
 
-from pathlib import Path
-
 from sqlalchemy.ext.asyncio import (
     AsyncSession,
     async_sessionmaker,
@@ -8,34 +6,40 @@ from sqlalchemy.ext.asyncio import (
 )
 from sqlalchemy.orm import DeclarativeBase
 
-from .config import settings, ROOT_DIR
+from .config import settings
 
 
-database_url = settings.database_url
+# Cloud PostgreSQL is mandatory.
+database_url = settings.database_url.strip()
 
-# Convert Railway PostgreSQL URLs to SQLAlchemy's asyncpg driver.
+if not database_url:
+    raise RuntimeError(
+        "DATABASE_URL is missing. Configure your cloud PostgreSQL connection."
+    )
+
 if database_url.startswith("postgres://"):
     database_url = database_url.replace(
-        "postgres://", "postgresql+asyncpg://", 1
+        "postgres://",
+        "postgresql+asyncpg://",
+        1,
     )
 elif database_url.startswith("postgresql://"):
     database_url = database_url.replace(
-        "postgresql://", "postgresql+asyncpg://", 1
+        "postgresql://",
+        "postgresql+asyncpg://",
+        1,
+    )
+elif not database_url.startswith("postgresql+asyncpg://"):
+    raise RuntimeError(
+        "ECHO requires a PostgreSQL database. SQLite is disabled."
     )
 
-# Preserve the existing local SQLite configuration.
-if database_url.startswith("sqlite"):
-    (ROOT_DIR / "data").mkdir(parents=True, exist_ok=True)
-
-    if database_url == "sqlite+aiosqlite:///./data/echo.db":
-        database_url = (
-            f"sqlite+aiosqlite:///{(ROOT_DIR / 'data' / 'echo.db').as_posix()}"
-        )
 
 engine = create_async_engine(
     database_url,
     echo=False,
     pool_pre_ping=True,
+    pool_recycle=1800,
 )
 
 SessionLocal = async_sessionmaker(

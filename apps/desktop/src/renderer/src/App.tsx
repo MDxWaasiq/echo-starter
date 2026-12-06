@@ -38,8 +38,39 @@ import {
   type TranscriptEvent,
 } from './audio'
 
-const API =
-  import.meta.env.VITE_API_BASE_URL || 'http://127.0.0.1:8000'
+const API = 'https://echo-api-production-11e9716f.up.railway.app'
+
+type LedgerDecision = {
+  id: string
+  decision: string
+  rationale: string[]
+  alternatives: string[]
+  assumptions: string[]
+  owner: string | null
+  status: string
+  decided_at: string | null
+  created_at: string | null
+  source: string
+  source_type: string
+  source_id: string | null
+  source_title: string
+  confidence: number | null
+  relationships: Array<{ relation: string; related_decision: string; explanation: string | null }>
+}
+
+type TimelineEvent = {
+  id: string
+  type: string
+  title: string
+  content: string
+  status: string
+  event_at: string | null
+  ingested_at: string | null
+  source_type: string
+  source_id: string | null
+  source_title: string
+  confidence: number | null
+}
 
 type Meeting = {
   id: string
@@ -159,7 +190,12 @@ function App() {
   const [documents, setDocuments] = useState<DocumentItem[]>([])
   const [documentsLoading, setDocumentsLoading] = useState(false)
   const [deletingDocument, setDeletingDocument] = useState<string | null>(null)
-  const [activePage, setActivePage] = useState<'overview' | 'documents'>('overview')
+  const [activePage, setActivePage] = useState<'overview' | 'documents' | 'ledger' | 'timeline'>('overview')
+  const [ledger, setLedger] = useState<LedgerDecision[]>([])
+  const [ledgerLoading, setLedgerLoading] = useState(false)
+  const [timeline, setTimeline] = useState<TimelineEvent[]>([])
+  const [timelineLoading, setTimelineLoading] = useState(false)
+  const [timelineFilter, setTimelineFilter] = useState('all')
 
   const [uploading, setUploading] = useState(false)
   const [uploadComplete, setUploadComplete] = useState(false)
@@ -540,7 +576,7 @@ function App() {
       const message = e instanceof Error ? e.message : 'Could not get an answer from ECHO.'
       setError(
         message.includes('fetch') || message.includes('NetworkError')
-          ? 'Cannot reach the ECHO API. Start the API terminal and check http://127.0.0.1:8000/health.'
+          ? 'Cannot reach the cloud ECHO API. Check your internet connection and the Railway service.'
           : message
       )
       setStatus('Could not answer that question.')
@@ -832,6 +868,42 @@ function App() {
     }
   }
 
+  async function loadLedger() {
+    setLedgerLoading(true)
+    setError('')
+    try {
+      const response = await fetch(`${API}/api/decisions`)
+      const data = await response.json()
+      if (!response.ok) throw new Error(data.detail || 'Could not load the Decision Ledger.')
+      setLedger(Array.isArray(data) ? data : [])
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Could not load the Decision Ledger.')
+    } finally {
+      setLedgerLoading(false)
+    }
+  }
+
+  async function loadTimeline() {
+    setTimelineLoading(true)
+    setError('')
+    try {
+      const response = await fetch(`${API}/api/memory/timeline?limit=150`)
+      const data = await response.json()
+      if (!response.ok) throw new Error(data.detail || 'Could not load the Memory Timeline.')
+      setTimeline(Array.isArray(data) ? data : [])
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Could not load the Memory Timeline.')
+    } finally {
+      setTimelineLoading(false)
+    }
+  }
+
+  function formatDate(value: string | null) {
+    if (!value) return 'Date not recorded'
+    const date = new Date(value)
+    return Number.isNaN(date.getTime()) ? 'Date not recorded' : date.toLocaleString()
+  }
+
   async function deleteDocument(document: DocumentItem) {
     const confirmed = window.confirm(
       `Delete "${document.filename}"?\n\nThis removes the uploaded file and its searchable chunks. Linked knowledge units and decisions are preserved.`
@@ -1010,16 +1082,20 @@ function App() {
             Meetings
           </button>
 
-          <button className="nav-item">
+          <button
+            className={`nav-item ${activePage === 'ledger' ? 'active' : ''}`}
+            onClick={() => { setActivePage('ledger'); void loadLedger() }}
+          >
             <History size={17} />
             Decision ledger
-            <span className="soon">Next</span>
           </button>
 
-          <button className="nav-item">
+          <button
+            className={`nav-item ${activePage === 'timeline' ? 'active' : ''}`}
+            onClick={() => { setActivePage('timeline'); void loadTimeline() }}
+          >
             <Activity size={17} />
             Memory timeline
-            <span className="soon">Next</span>
           </button>
 
           <div className="sidebar-bottom">
@@ -1029,7 +1105,71 @@ function App() {
         </aside>
 
         <section className="dashboard-main">
-          {activePage === 'documents' ? (
+          {activePage === 'ledger' ? (
+            <>
+              <header className="dashboard-header">
+                <div>
+                  <div className="eyebrow">ORGANIZATIONAL DECISIONS</div>
+                  <h1>Decision Ledger</h1>
+                  <p>Confirmed decisions, their rationale, status, and original evidence.</p>
+                </div>
+                <button className="button button-secondary" onClick={() => void loadLedger()} disabled={ledgerLoading}>
+                  <RefreshCw size={15} className={ledgerLoading ? 'spin' : ''} /> Refresh
+                </button>
+              </header>
+              <div className="ledger-summary">
+                <div><small>Recorded decisions</small><b>{ledger.length}</b></div>
+                <div><small>Active</small><b>{ledger.filter(item => item.status === 'active').length}</b></div>
+                <div><small>Superseded / other</small><b>{ledger.filter(item => item.status !== 'active').length}</b></div>
+              </div>
+              {ledgerLoading ? <div className="empty-state"><LoaderCircle size={24} className="spin" /><b>Loading decisions...</b></div> : ledger.length === 0 ? (
+                <div className="empty-state"><History size={28} /><b>No decision records found</b><span>When ECHO has stored decisions from meetings or documents, they will appear here with their evidence.</span></div>
+              ) : <div className="memory-list">{ledger.map(item => (
+                <article className="memory-card" key={item.id}>
+                  <div className="memory-card-top"><span className="memory-type">DECISION</span><span className={`memory-status ${item.status === 'active' ? 'is-active' : ''}`}>{item.status}</span></div>
+                  <h2>{item.decision}</h2>
+                  <div className="memory-meta"><span>{formatDate(item.decided_at || item.created_at)}</span>{item.owner && <span>Owner: {item.owner}</span>}{item.confidence !== null && <span>Confidence: {Math.round(item.confidence * 100)}%</span>}</div>
+                  {item.rationale?.length > 0 && <div className="memory-detail"><b>Rationale</b><ul>{item.rationale.map((x,i)=><li key={i}>{x}</li>)}</ul></div>}
+                  {item.alternatives?.length > 0 && <div className="memory-detail"><b>Alternatives considered</b><p>{item.alternatives.join(' · ')}</p></div>}
+                  {item.assumptions?.length > 0 && <div className="memory-detail"><b>Assumptions</b><p>{item.assumptions.join(' · ')}</p></div>}
+                  <div className="memory-source"><FileText size={14}/><div><b>Source: {item.source_title}</b><small>{item.source_type}{item.source_id ? ` · ${item.source_id}` : ''}</small><p>{item.source}</p></div></div>
+                  {item.relationships?.length > 0 && <div className="memory-relations"><b>Recorded relationships</b>{item.relationships.map((rel,i)=><div key={i}><span>{rel.relation}</span>{rel.related_decision}{rel.explanation ? ` — ${rel.explanation}` : ''}</div>)}</div>}
+                </article>
+              ))}</div>}
+            </>
+          ) : activePage === 'timeline' ? (
+            <>
+              <header className="dashboard-header">
+                <div>
+                  <div className="eyebrow">HOW ORGANIZATIONAL MEMORY EVOLVES</div>
+                  <h1>Memory Timeline</h1>
+                  <p>Trace meetings, documents, and knowledge units in chronological order.</p>
+                </div>
+                <button className="button button-secondary" onClick={() => void loadTimeline()} disabled={timelineLoading}>
+                  <RefreshCw size={15} className={timelineLoading ? 'spin' : ''} /> Refresh
+                </button>
+              </header>
+              <div className="timeline-toolbar">
+                <span>{timeline.length} memory events</span>
+                <select value={timelineFilter} onChange={e => setTimelineFilter(e.target.value)} aria-label="Filter timeline">
+                  <option value="all">All events</option><option value="decision">Decisions</option><option value="meeting">Meetings</option><option value="document">Documents</option><option value="knowledge">Knowledge</option>
+                </select>
+              </div>
+              {timelineLoading ? <div className="empty-state"><LoaderCircle size={24} className="spin"/><b>Loading memory timeline...</b></div> : timeline.filter(event => timelineFilter === 'all' || event.type === timelineFilter).length === 0 ? (
+                <div className="empty-state"><Activity size={28}/><b>No timeline events found</b><span>Ingested documents, meetings, and extracted knowledge will be shown here.</span></div>
+              ) : <div className="timeline-list">{timeline.filter(event => timelineFilter === 'all' || event.type === timelineFilter).map(event => (
+                <article className="timeline-event" key={`${event.type}-${event.id}`}>
+                  <div className={`timeline-marker marker-${event.type}`}></div>
+                  <div className="timeline-event-card">
+                    <div className="memory-card-top"><span className="memory-type">{event.type}</span><span className="memory-status">{event.status}</span></div>
+                    <h2>{event.title}</h2><p>{event.content}</p>
+                    <div className="memory-meta"><span>Event date: {formatDate(event.event_at)}</span><span>Added to ECHO: {formatDate(event.ingested_at)}</span></div>
+                    <div className="memory-source"><FileText size={14}/><div><b>{event.source_title}</b><small>{event.source_type}{event.source_id ? ` · ${event.source_id}` : ''}</small></div></div>
+                  </div>
+                </article>
+              ))}</div>}
+            </>
+          ) : activePage === 'documents' ? (
             <>
               <header className="dashboard-header">
                 <div>
