@@ -1,167 +1,661 @@
-# ECHO — desktop companion + organizational memory starter
+# ● ECHO
+### The Memory Layer for Organizations
 
-ECHO is a Windows-first prototype for the TRIVORA Project Echo problem statement. It starts with a small, always-on-top desktop widget and a separate full dashboard. The widget supports drag-and-drop document ingestion, push-to-talk transcription, and explicit meeting capture using the microphone plus Windows system playback audio.
+<p align="center">
+  <strong>Capture once. Understand deeply. Remember intelligently.</strong>
+</p>
 
-> **Current scope:** this repository is a runnable foundation, not the finished organizational-memory product. It implements the Electron shell, FastAPI service, file ingestion, a searchable starter index, meeting records, live Deepgram transcription, and the initial relational schema. AI extraction into decisions, the live memory whisperer, OAuth connectors, summaries, and source-grounded generative answers are subsequent milestones and are not falsely represented as complete.
+<p align="center">
+  An AI-powered organizational memory system that transforms scattered conversations, documents, and decisions into connected, searchable, and continuously evolving knowledge.
+</p>
 
-## 1. Requirements
+<p align="center">
+  <img src="https://img.shields.io/badge/Platform-Windows-0078D4?style=flat-square&logo=windows&logoColor=white" alt="Windows"/>
+  <img src="https://img.shields.io/badge/Desktop-Electron-47848F?style=flat-square&logo=electron&logoColor=white" alt="Electron"/>
+  <img src="https://img.shields.io/badge/Frontend-React-61DAFB?style=flat-square&logo=react&logoColor=black" alt="React"/>
+  <img src="https://img.shields.io/badge/Backend-FastAPI-009688?style=flat-square&logo=fastapi&logoColor=white" alt="FastAPI"/>
+  <img src="https://img.shields.io/badge/AI-Intelligence-8B5CF6?style=flat-square" alt="AI"/>
+  <img src="https://img.shields.io/badge/Status-Active%20Development-orange?style=flat-square" alt="Development status"/>
+</p>
 
-- Windows 11 (first target)
+---
+
+## 01. The Problem
+
+Organizations generate enormous amounts of knowledge every day.
+
+It lives in meeting recordings, conversations, documents, emails, project discussions, and individual employees' experiences.
+
+But this knowledge is fragmented.
+
+- Important decisions disappear inside meeting transcripts.
+- Employees repeatedly ask questions that have already been answered.
+- Context gets lost when people move between projects or teams.
+- Existing search tools retrieve documents but rarely understand how information connects.
+- Previous decisions become outdated, yet their original versions continue circulating.
+- Valuable organizational knowledge often leaves when an employee leaves.
+
+**The real problem isn't a lack of information. It's the inability to preserve, connect, understand, and reuse it.**
+
+## 02. Our Solution
+
+ECHO is an AI-powered organizational memory layer designed to give organizations a persistent, evolving understanding of their knowledge.
+
+Instead of forcing people to organize everything manually, ECHO captures information through natural interactions and progressively transforms it into structured organizational memory.
+
+It doesn't just store what happened.
+
+It aims to understand:
+
+- What was discussed?
+- What decisions were made?
+- What changed?
+- What information is connected?
+- What is still relevant?
+- Who needs to know?
+- Why does a particular piece of knowledge matter now?
+
+ECHO moves organizational knowledge from passive storage to contextual intelligence.
+
+> **ECHO doesn't just help organizations remember what happened. It helps them understand what matters now.**
+
+## 03. How ECHO Works
+
+ECHO follows a continuous knowledge lifecycle.
+
+```text
+       CAPTURE
+          |
+          v
+  Documents & Meetings
+          |
+          v
+       PROCESS
+          |
+          v
+  Extract Context & Meaning
+          |
+          v
+        CONNECT
+          |
+          v
+  Link Related Knowledge
+          |
+          v
+        REMEMBER
+          |
+          v
+  Build Organizational Memory
+          |
+          v
+         RECALL
+          |
+          v
+  Retrieve Relevant Knowledge
+          |
+          v
+       TAKE ACTION
+```
+
+The goal is to make organizational knowledge accessible at the exact moment it becomes useful.
+
+## 04. Key Features
+
+### 1. Zero-Friction Knowledge Capture
+
+A lightweight, always-on-top desktop companion makes capturing information part of the user's normal workflow.
+
+- Floating desktop widget.
+- Drag-and-drop document ingestion.
+- Voice-based interaction.
+- Meeting capture with explicit user consent.
+- Separate full application dashboard.
+
+Supported document formats:
+
+- PDF
+- DOCX
+- TXT
+- Markdown
+
+### 2. Voice-First Interaction
+
+Interact with ECHO without constantly switching applications.
+
+- Push-to-talk interaction.
+- Global keyboard shortcut integration.
+- Real-time speech transcription.
+- On-screen voice interaction fallback.
+
+The next implementation priority is testing the global `Ctrl + Shift + Space` shortcut before moving to the translucent live meeting overlay.
+
+### 3. Intelligent Meeting Capture
+
+ECHO can capture meeting audio through the microphone and Windows system playback audio.
+
+- Explicit Start Meeting and Stop Meeting controls.
+- Microphone capture.
+- Windows loopback audio capture.
+- Live transcription through Deepgram.
+- Interim and final transcript segments.
+- Saved meeting records and transcripts.
+
+Meeting capture is always initiated explicitly by the user.
+
+### 4. Organizational Memory Timeline
+
+A chronological view of organizational knowledge.
+
+The planned timeline connects:
+
+- Meetings and discussions.
+- Important decisions.
+- Documents and their sources.
+- Events and their dates.
+- Relationships between memories.
+- Changes in organizational knowledge.
+
+It distinguishes when something actually happened from when ECHO captured or ingested it.
+
+### 5. Memory Diff Engine
+
+One of ECHO's central intelligence capabilities.
+
+Traditional search retrieves information. ECHO aims to understand how new information relates to what is already known.
+
+Each new memory can be classified through relationships such as:
+
+| Relationship | Meaning |
+|---|---|
+| `NEW` | Previously unknown information |
+| `EXTENDS` | Adds information to an existing memory |
+| `SUPERSEDES` | Replaces an earlier understanding |
+| `CONTRADICTS` | Conflicts with existing information |
+| `DUPLICATE` | Repeats information already captured |
+
+This creates a continuously evolving knowledge base instead of an unorganized collection of documents.
+
+### 6. Live Memory Whisperer
+
+A contextual intelligence layer designed to surface useful information while users work or participate in meetings.
+
+For example:
+
+Imagine a team discussing a project deadline.
+
+ECHO could surface:
+
+- A previous discussion about the same deadline.
+- A decision made during an earlier meeting.
+- A related document.
+- A conflicting update.
+- The source supporting the retrieved information.
+
+The intention is to provide useful context without interrupting the user's workflow.
+
+### 7. Applicability Proof Engine
+
+ECHO is designed to go beyond finding information that looks relevant.
+
+It aims to establish why a retrieved memory applies to the current situation.
+
+Rather than simply presenting a similar document, the system should explain:
+
+- What the retrieved information says.
+- Which sources support it.
+- How it relates to the current discussion.
+- Whether it has been updated or superseded.
+- Why it is applicable.
+
+**The objective is not just intelligent retrieval. It is trustworthy contextual recall.**
+
+---
+
+## 05. What Makes ECHO Different?
+
+| Traditional tools | ECHO's intended approach |
+|---|---|
+| Store documents | Build connected organizational memory |
+| Search keywords | Retrieve contextual knowledge |
+| Save meeting transcripts | Understand decisions and changes |
+| Return similar results | Establish applicability and evidence |
+| Treat information independently | Connect related memories |
+| Preserve static records | Track how knowledge evolves |
+| Require manual searching | Proactively surface useful context |
+
+### Our Core Differentiator
+
+**Memory Diff + Applicability Proof**
+
+These two capabilities form the foundation of ECHO's intended intelligence layer.
+
+Memory Diff understands how knowledge changes.
+
+Applicability Proof explains why existing knowledge matters in a new situation.
+
+Together, they aim to turn organizational memory into an active intelligence system.
+
+---
+
+## 06. Technology Stack
+
+| Layer | Technology |
+|---|---|
+| Desktop application | Electron |
+| Frontend | React |
+| Frontend tooling | Vite |
+| Backend | Python, FastAPI |
+| Desktop integration | Electron APIs |
+| Global keyboard input | uiohook-napi |
+| Speech transcription | Deepgram |
+| Audio processing | Web Audio API |
+| Local database | SQLite |
+| Production database foundation | PostgreSQL |
+| Vector search foundation | pgvector |
+| Document processing | Python extraction pipeline |
+| Real-time communication | WebSockets |
+
+### Architecture Overview
+
+```text
++--------------------------------------+
+|          ECHO DESKTOP APP            |
+|                                      |
+|   Floating Widget  <--> Dashboard    |
+|         |                 |          |
+|         +--------+--------+          |
+|                  |                   |
+|          Electron + React            |
++------------------+-------------------+
+                   |
+                   v
++--------------------------------------+
+|             FASTAPI                  |
+|                                      |
+|  Document Ingestion                  |
+|  Meeting Management                  |
+|  Search                              |
+|  Transcription WebSocket             |
++------------------+-------------------+
+                   |
+          +--------+--------+
+          |                 |
+          v                 v
++------------------+  +----------------+
+|   LOCAL STORAGE  |  |   DEEPGRAM     |
+|                  |  |                |
+| SQLite Database  |  | Live Speech    |
+| Uploaded Files   |  | Transcription  |
+| Meeting Records  |  |                |
++------------------+  +----------------+
+          |
+          v
++--------------------------------------+
+|       FUTURE MEMORY INTELLIGENCE     |
+|                                      |
+| Structured Knowledge Extraction     |
+| Decision Ledger                     |
+| Memory Diff Engine                  |
+| Hybrid Retrieval                    |
+| Applicability Proof                 |
+| Live Memory Whisperer               |
++--------------------------------------+
+```
+
+---
+
+## 07. Project Structure
+
+```text
+echo-starter/
+│
+├── apps/
+│   └── desktop/
+│       └── Electron + React application
+│
+├── services/
+│   └── api/
+│       ├── echo_api/
+│       │   └── FastAPI application
+│       └── requirements.txt
+│
+├── db/
+│   └── schema.sql
+│
+├── docs/
+│   ├── Architecture documentation
+│   ├── Privacy documentation
+│   └── Third-party disclosures
+│
+├── scripts/
+│   ├── setup.ps1
+│   └── run-echo.ps1
+│
+├── data/
+│   ├── echo.db
+│   └── uploads/
+│
+├── .env.example
+├── .gitignore
+├── package.json
+├── Dockerfile
+└── README.md
+```
+
+---
+
+## 08. Getting Started
+
+### Prerequisites
+
+Make sure the following are installed:
+
+- Windows 11
 - Node.js 22 LTS or newer
 - Python 3.10 or newer
 - npm
-- A Deepgram API key for live transcription: <https://console.deepgram.com/>
-- Optional: PostgreSQL/Supabase. Local development uses SQLite automatically.
+- Deepgram API key
 
-## 2. Project layout
+PostgreSQL/Supabase is optional for local development.
 
-```text
-apps/desktop/          Electron + React desktop widget and dashboard
-services/api/          FastAPI API, upload parsing, meetings, Deepgram WebSocket proxy
-db/schema.sql          PostgreSQL schema for the full initial memory model
-data/uploads/          Local development upload storage
-docs/                  Architecture, privacy, third-party and roadmap notes
-.env.example           Environment variable template
+### 1. Clone the Repository
+
+```bash
+git clone https://github.com/MDxWaasiq/echo-starter.git
+cd echo-starter
 ```
 
-## 3. Configure the backend
-
-Quick setup from the repository root (PowerShell):
-
-```powershell
-Set-ExecutionPolicy -Scope Process Bypass
-.\scripts\setup.ps1
-```
-
-Or follow the manual commands below. From the repository root, open PowerShell:
+### 2. Configure Environment Variables
 
 ```powershell
 Copy-Item .env.example .env
+```
+
+Open `.env` and configure:
+
+```env
+DEEPGRAM_API_KEY=your_deepgram_api_key
+
+DATABASE_URL=sqlite+aiosqlite:///./data/echo.db
+
+GEMINI_API_KEY=
+OPENAI_API_KEY=
+
+MAX_UPLOAD_MB=25
+```
+
+The Deepgram API key is required for live transcription.
+
+Gemini and OpenAI keys are optional placeholders for future milestones and are not required by the current starter.
+
+**Never commit your real `.env` file or expose API keys in frontend code.**
+
+### 3. Set Up the Backend
+
+Create and activate a Python virtual environment:
+
+```powershell
 py -3 -m venv .venv
+
 .\.venv\Scripts\Activate.ps1
+```
+
+Install dependencies:
+
+```powershell
 python -m pip install --upgrade pip
+
 pip install -r services\api\requirements.txt
 ```
 
-Open `.env` and add your real `DEEPGRAM_API_KEY`. Keep that key on the backend; it is never placed in the Electron renderer.
-
-Start the API from the repository root:
+Start the backend:
 
 ```powershell
 uvicorn echo_api.main:app --app-dir services/api --host 127.0.0.1 --port 8000 --reload
 ```
 
-Check the service:
+The backend will be available at:
 
-- Health: <http://127.0.0.1:8000/health>
-- API docs: <http://127.0.0.1:8000/docs>
+- API: http://127.0.0.1:8000
+- Health check: http://127.0.0.1:8000/health
+- API documentation: http://127.0.0.1:8000/docs
 
-The API creates a local SQLite database at `data/echo.db` on first run. This is for development only. The equivalent PostgreSQL schema is in `db/schema.sql`.
+### 4. Set Up the Desktop Application
 
-## 4. Configure the desktop app
-
-Open a second PowerShell window:
+Open another terminal:
 
 ```powershell
-cd apps\desktop
+cd apps/desktop
 npm install
 npm run dev
 ```
 
-The widget should open as a small floating window. Use its **Open ECHO app** action to open the larger dashboard. After setup, `scripts\run-echo.ps1` opens the API and desktop app in separate PowerShell windows.
+The floating ECHO widget should launch.
 
-### Global push-to-talk
+Use the Open ECHO app action to access the full dashboard.
 
-The desktop process uses `uiohook-napi` to detect `Ctrl + Space` key-down and key-up globally. The native hook is optional at runtime: if it cannot load on a machine, the widget's on-screen **Hold to talk** button remains available. Native Node modules sometimes need rebuilding for the installed Electron version. The workspace `postinstall` script attempts that rebuild; if it fails, use the on-screen button and see the troubleshooting section.
+### 5. Quick Setup Alternative
 
-### Drag-and-drop
+From the repository root, you can also use:
 
-Drop a `.pdf`, `.docx`, `.txt`, or `.md` file onto the widget. The API extracts text, stores the original file under `data/uploads/`, records its metadata and creates searchable text chunks. The file is processed in the background from the user's perspective only after the upload request has been accepted; this starter performs text extraction in the request path, so very large files may take a moment. The configured default limit is 25 MB.
+```powershell
+Set-ExecutionPolicy -Scope Process Bypass
 
-## 5. Start a meeting (microphone + system audio)
-
-1. Start the FastAPI backend and Electron app.
-2. Click **Start meeting** in the widget.
-3. Confirm the recording notice and start capture.
-4. Allow microphone access.
-5. Electron grants the desktop capture request the primary display and Windows loopback audio. The app uses the screen stream only to obtain its audio track; the video track is stopped immediately and is not uploaded.
-6. ECHO mixes microphone and system audio into mono 16-bit PCM at 16 kHz and streams it to the backend.
-7. The backend proxies the audio to Deepgram over its streaming WebSocket and sends interim/final transcript segments back to the widget.
-8. Click **Stop meeting** to stop both audio sources and save the meeting transcript.
-
-**Important:** system-audio capture through Electron's `audio: 'loopback'` is supported on Windows. The user must explicitly start the meeting capture. Use this only when the participants have been informed and recording is authorized. Some applications/devices may not expose audio as expected; microphone-only capture and uploaded recordings are the fallback paths.
-
-## 6. API endpoints
-
-| Method | Endpoint | Purpose |
-|---|---|---|
-| GET | `/health` | Health check |
-| POST | `/api/ingest` | Upload and index PDF/DOCX/TXT/MD |
-| GET | `/api/search?q=...` | Basic lexical search over ingested text and saved transcripts |
-| POST | `/api/meetings` | Create meeting record |
-| GET | `/api/meetings` | List recent meetings |
-| GET | `/api/meetings/{id}` | Get meeting and transcript |
-| POST | `/api/meetings/{id}/finish` | Stop and finalize a meeting |
-| WS | `/ws/transcribe?meeting_id=...` | Stream raw PCM audio through Deepgram |
-
-## 7. PostgreSQL/Supabase setup
-
-Create a PostgreSQL database, enable `pgvector`, and run `db/schema.sql` in the SQL editor. Then set `DATABASE_URL` in `.env`, for example:
-
-```text
-DATABASE_URL=postgresql+asyncpg://postgres:YOUR_PASSWORD@YOUR_HOST:5432/postgres
+.\scripts\setup.ps1
 ```
 
-For Supabase's transaction pooler, use the connection string recommended by Supabase and its required SSL options. Do not commit the connection string.
+After configuration, the launcher script can start the backend and desktop application:
 
-## 8. Troubleshooting
+```powershell
+.\scripts\run-echo.ps1
+```
 
-### `uiohook-napi` does not load
+---
 
-- Continue using the on-screen hold-to-talk button.
-- In `apps/desktop`, run `npm run rebuild:native`.
-- Ensure Node.js, npm and Electron versions are supported by the installed native package. A Windows C++ build toolchain may be required if no prebuilt binary is available.
+## 09. API Reference
 
-### System audio is missing
+The current starter exposes the following API operations.
 
-- Confirm you are on Windows 11 and click Start meeting (the system-audio permission is requested from a user gesture).
-- Check the selected Windows playback device and volume.
-- Try microphone-only mode to verify the rest of the pipeline.
-- Turn off **Capture Windows system audio too** in the meeting card to use microphone-only meeting capture.
-- If necessary, record a short sample externally and upload a supported audio file in a later ingestion milestone. This starter's upload parser is for text documents, not audio files.
+| Method | Endpoint | Description |
+|---|---|---|
+| GET | `/health` | Backend health check |
+| POST | `/api/ingest` | Upload and index documents |
+| GET | `/api/search?q=...` | Search ingested text and transcripts |
+| POST | `/api/meetings` | Create a meeting record |
+| GET | `/api/meetings` | List recent meetings |
+| GET | `/api/meetings/{id}` | Retrieve meeting details and transcript |
+| POST | `/api/meetings/{id}/finish` | Finalize meeting capture |
+| WS | `/ws/transcribe?meeting_id=...` | Stream audio for transcription |
 
-### Deepgram connection fails
+For interactive API testing, visit:
 
-- Confirm `DEEPGRAM_API_KEY` is set in the root `.env`.
-- Restart FastAPI after editing `.env`.
-- Check network access to `wss://api.deepgram.com`.
-- Check the API terminal for the upstream error. The key should never be copied into frontend code.
+`http://127.0.0.1:8000/docs`
 
-### API not reachable
+---
 
-- Start FastAPI before using uploads or meetings.
-- Confirm `http://127.0.0.1:8000/health` works.
-- Check that port 8000 is not already in use.
+## 10. Database Architecture
 
-## 9. Safety and privacy
+ECHO currently supports SQLite for local development.
 
-- Meeting capture is opt-in; there is no hidden or always-on recording.
-- The widget shows a recording indicator and explicit Stop control.
-- Audio is sent to the configured Deepgram account for transcription. Review its terms and privacy settings before using real organizational conversations.
-- The starter API is intended for local development. It does **not** yet implement user authentication, multi-tenant isolation, source-level permission mirroring, encryption-at-rest configuration, or production audit enforcement. Do not deploy it with real company data until those controls are implemented.
-- Keep `.env`, uploads and local database files out of Git.
-- Get participant consent and follow applicable laws and organizational policy before recording.
+The repository also includes an initial PostgreSQL schema designed to support the larger organizational memory model.
 
-## 10. Next milestones
+### Local Development
 
-1. Extract structured knowledge units and Decision Ledger records from ingested documents and meeting transcripts.
-2. Add hybrid retrieval (PostgreSQL full-text + pgvector) and source citations.
-3. Add Memory Diff: `new`, `extends`, `supersedes`, `contradicts`, `duplicate`.
-4. Add the Live Memory Whisperer with throttled contextual retrieval and evidence-backed overlay cards.
-5. Add Google Drive and GitHub connectors with OAuth, webhooks and incremental sync.
-6. Add post-meeting summary, decisions, owners and action items.
-7. Add reproducible evaluation, synthetic dataset, role-based permissions, audit log and cloud deployment.
+SQLite is created automatically at:
 
-## 11. Third-party disclosure
+```text
+data/echo.db
+```
 
-See `docs/THIRD_PARTY.md`. The hackathon submission should disclose all frameworks, libraries, model APIs, services, and AI development tools used.
+### PostgreSQL / Supabase
+
+The initial PostgreSQL schema is available at:
+
+```text
+db/schema.sql
+```
+
+For PostgreSQL/Supabase:
+
+1. Create a database.
+2. Enable the `pgvector` extension.
+3. Execute `db/schema.sql`.
+4. Configure `DATABASE_URL` in `.env`.
+
+Example:
+
+```env
+DATABASE_URL=postgresql+asyncpg://USER:PASSWORD@HOST:5432/postgres
+```
+
+Never commit database credentials.
+
+---
+
+## 11. Development Roadmap
+
+ECHO is being developed incrementally, with a focus on building a reliable foundation before introducing more advanced intelligence.
+
+### Phase 1 — Desktop Foundation
+
+- [x] Electron desktop application
+- [x] Floating widget
+- [x] Full dashboard
+- [x] FastAPI backend
+- [x] Document ingestion
+- [x] Basic searchable index
+- [x] Meeting records
+- [x] Deepgram live transcription
+- [x] Initial relational database schema
+
+### Phase 2 — Interaction & Knowledge Processing
+
+- [ ] Verify global `Ctrl + Shift + Space` push-to-talk workflow
+- [ ] Build translucent live meeting overlay
+- [ ] Extract structured knowledge units
+- [ ] Identify decisions and action items
+- [ ] Build Decision Ledger
+- [ ] Improve document and transcript processing
+
+### Phase 3 — Organizational Memory Intelligence
+
+- [ ] Hybrid retrieval using PostgreSQL full-text search and pgvector
+- [ ] Source-grounded AI answers
+- [ ] Memory relationship detection
+- [ ] Memory Diff Engine
+- [ ] Knowledge timeline
+- [ ] Post-meeting summaries
+
+### Phase 4 — Proactive Intelligence
+
+- [ ] Live Memory Whisperer
+- [ ] Applicability Proof Engine
+- [ ] Evidence-backed contextual suggestions
+- [ ] Contextual memory notifications
+
+### Phase 5 — Organizational Integration
+
+- [ ] Google Drive integration
+- [ ] GitHub integration
+- [ ] OAuth authentication
+- [ ] Webhooks and incremental synchronization
+- [ ] Role-based permissions
+- [ ] Audit logs
+- [ ] Reproducible evaluation
+- [ ] Production deployment
+
+*Roadmap items represent planned work, not necessarily available functionality.*
+
+---
+
+## 12. Privacy & Security
+
+Organizational information can be sensitive. ECHO is designed with explicit capture controls and a privacy-conscious architecture.
+
+Current safeguards:
+
+- Meeting recording requires explicit user action.
+- A recording notice is presented before capture.
+- Users can stop recording.
+- The video track used to obtain Windows system audio is stopped immediately and is not uploaded.
+- Deepgram receives audio for transcription.
+- API keys remain on the backend.
+- Local development data is stored separately from source code.
+
+### Current Security Limitations
+
+The starter is not yet production-ready for confidential organizational data.
+
+It does not yet implement:
+
+- User authentication.
+- Multi-tenant isolation.
+- Source-level permission mirroring.
+- Production encryption-at-rest configuration.
+- Production audit enforcement.
+
+Before using real organizational data, these controls must be implemented and tested.
+
+Always obtain participant consent and follow applicable recording laws and organizational policies.
+
+---
+
+## 13. Current Limitations
+
+ECHO is an actively developed prototype.
+
+The current implementation provides the desktop foundation, document ingestion, basic lexical search, meeting records, and live transcription.
+
+Advanced knowledge extraction, Memory Diff, contextual AI retrieval, integrations, and the Applicability Proof Engine are planned capabilities.
+
+Document uploads currently support PDF, DOCX, TXT, and Markdown with a default 25 MB limit.
+
+The current search implementation is lexical rather than full semantic retrieval.
+
+System audio capture depends on Windows audio capture support and the selected playback device.
+
+These distinctions are intentional: the project documents what exists today while making its future direction clear.
+
+---
+
+## 14. Vision
+
+The long-term vision of ECHO is to become an organization's persistent memory layer.
+
+Imagine joining a project halfway through its lifecycle.
+
+Instead of asking ten people for context, searching through hundreds of documents, or reconstructing decisions from old conversations, you could ask ECHO.
+
+It would help you understand:
+
+- What happened before you joined.
+- Why particular decisions were made.
+- Which decisions are still valid.
+- What has changed since then.
+- Which people and documents are connected.
+- What you should know before taking action.
+
+Knowledge should not disappear into forgotten conversations or disconnected files.
+
+It should remain accessible, connected, and useful.
+
+**ECHO — Because organizations should never have to forget what they have already learned.**
+
+---
+
+## 15. Built For
+
+**TRIVORA Hackathon — Project ECHO**
+
+Repository: [MDxWaasiq/echo-starter](https://github.com/MDxWaasiq/echo-starter)
+
+Built with the vision of making organizational knowledge persistent, connected, and intelligent.
+
+---
+
+## 16. Third-Party Acknowledgements
+
+ECHO uses open-source frameworks and external services as part of its development.
+
+Refer to [`docs/THIRD_PARTY.md`](docs/THIRD_PARTY.md) for the project's third-party disclosures.
+
