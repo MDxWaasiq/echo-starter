@@ -1,3 +1,4 @@
+import httpx
 
 import asyncio
 import hashlib
@@ -37,6 +38,85 @@ from .models import (
 
 UPLOAD_DIR = ROOT_DIR / "data" / "uploads"
 UPLOAD_DIR.mkdir(parents=True, exist_ok=True)
+
+
+def supabase_storage_enabled() -> bool:
+    return bool(
+        settings.supabase_url.strip()
+        and settings.supabase_service_role_key.strip()
+    )
+
+
+def supabase_storage_url(object_path: str) -> str:
+    from urllib.parse import quote
+
+    bucket = quote(settings.supabase_storage_bucket, safe="")
+    path = quote(object_path, safe="/")
+
+    return (
+        f"{settings.supabase_url.rstrip('/')}"
+        f"/storage/v1/object/{bucket}/{path}"
+    )
+
+
+def supabase_storage_headers() -> dict:
+    key = settings.supabase_service_role_key.strip()
+
+    return {
+        "apikey": key,
+        "Authorization": f"Bearer {key}",
+    }
+
+
+async def upload_to_supabase(
+    object_path: str,
+    content: bytes,
+    content_type: str | None,
+) -> None:
+    headers = supabase_storage_headers()
+    headers["Content-Type"] = content_type or "application/octet-stream"
+
+    try:
+        async with httpx.AsyncClient(timeout=60) as client:
+            response = await client.post(
+                supabase_storage_url(object_path),
+                content=content,
+                headers=headers,
+            )
+
+        if response.is_error:
+            raise HTTPException(
+                status_code=502,
+                detail=f"Supabase upload failed: {response.text[:500]}",
+            )
+
+    except httpx.RequestError as exc:
+        raise HTTPException(
+            status_code=502,
+            detail=f"Could not connect to Supabase Storage: {str(exc)}",
+        )
+
+
+async def delete_from_supabase(object_path: str) -> None:
+    try:
+        async with httpx.AsyncClient(timeout=30) as client:
+            response = await client.delete(
+                supabase_storage_url(object_path),
+                headers=supabase_storage_headers(),
+            )
+
+        if response.is_error:
+            raise HTTPException(
+                status_code=502,
+                detail=f"Supabase deletion failed: {response.text[:500]}",
+            )
+
+    except httpx.RequestError as exc:
+        raise HTTPException(
+            status_code=502,
+            detail=f"Could not connect to Supabase Storage: {str(exc)}",
+        )
+
 
 app = FastAPI(
     title="ECHO API",
@@ -217,14 +297,27 @@ async def ingest_file(
         Path(filename).name,
     )[:120]
 
+    
     stored_name = f"{uuid4().hex}_{safe_name}"
-    storage_path = UPLOAD_DIR / stored_name
-    storage_path.write_bytes(content)
+
+    if supabase_storage_enabled():
+        storage_path = f"documents/{stored_name}"
+
+        await upload_to_supabase(
+            object_path=storage_path,
+            content=content,
+            content_type=file.content_type,
+        )
+    else:
+        local_path = UPLOAD_DIR / stored_name
+        local_path.write_bytes(content)
+        storage_path = str(local_path.relative_to(ROOT_DIR))
+
 
     document = Document(
         filename=filename,
         mime_type=file.content_type,
-        storage_path=str(storage_path.relative_to(ROOT_DIR)),
+        storage_path=storage_path,
         sha256=digest,
         extracted_text=extracted,
         status="processed",
@@ -276,7 +369,7 @@ async def list_documents(db: AsyncSession = Depends(get_db)):
     for document in documents:
         file_size = None
 
-        if document.storage_path:
+        if document.storage_path and not document.storage_path.startswith("documents/"):
             stored_path = (ROOT_DIR / document.storage_path).resolve()
 
             try:
@@ -317,16 +410,21 @@ async def delete_document(
             detail="Document not found",
         )
 
-    # Remember the physical file path before deleting the database record.
+    
+    # Determine whether the file is stored locally or in Supabase.
     stored_path = None
+    cloud_object_path = None
 
     if document.storage_path:
-        candidate = (ROOT_DIR / document.storage_path).resolve()
-        upload_root = UPLOAD_DIR.resolve()
+        if document.storage_path.startswith("documents/"):
+            cloud_object_path = document.storage_path
+        else:
+            candidate = (ROOT_DIR / document.storage_path).resolve()
+            upload_root = UPLOAD_DIR.resolve()
 
-        # Never delete files outside ECHO's uploads directory.
-        if candidate.is_relative_to(upload_root):
-            stored_path = candidate
+            if candidate.is_relative_to(upload_root):
+                stored_path = candidate
+
 
     # Preserve knowledge units and decisions.
     # Only remove their reference to this document.
@@ -347,7 +445,10 @@ async def delete_document(
     await db.commit()
 
     # Remove the uploaded file after the database transaction succeeds.
-    if stored_path:
+    if cloud_object_path:
+        await delete_from_supabase(cloud_object_path)
+
+    elif stored_path:
         try:
             if stored_path.is_file():
                 stored_path.unlink()

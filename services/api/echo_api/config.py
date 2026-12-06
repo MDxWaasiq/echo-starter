@@ -18,6 +18,12 @@ class Settings(BaseSettings):
     adaption_model: str = "qwen3.5-397b"
 
     database_url: str = "sqlite+aiosqlite:///./data/echo.db"
+
+    # Supabase Storage
+    supabase_url: str = ""
+    supabase_service_role_key: str = ""
+    supabase_storage_bucket: str = "echo-documents"
+
     max_upload_mb: int = 25
     app_name: str = "ECHO API"
 
