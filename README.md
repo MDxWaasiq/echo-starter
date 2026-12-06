@@ -14,7 +14,9 @@
   <img src="https://img.shields.io/badge/Desktop-Electron-47848F?style=flat-square&logo=electron&logoColor=white" alt="Electron"/>
   <img src="https://img.shields.io/badge/Frontend-React-61DAFB?style=flat-square&logo=react&logoColor=black" alt="React"/>
   <img src="https://img.shields.io/badge/Backend-FastAPI-009688?style=flat-square&logo=fastapi&logoColor=white" alt="FastAPI"/>
-  <img src="https://img.shields.io/badge/AI-Intelligence-8B5CF6?style=flat-square" alt="AI"/>
+  <img src="https://img.shields.io/badge/AI-AdaptionLabs-8B5CF6?style=flat-square" alt="AdaptionLabs"/>
+  <img src="https://img.shields.io/badge/Database-Supabase-3ECF8E?style=flat-square&logo=supabase&logoColor=white" alt="Supabase"/>
+  <img src="https://img.shields.io/badge/Deployment-Railway-7B61FF?style=flat-square&logo=railway&logoColor=white" alt="Railway"/>
   <img src="https://img.shields.io/badge/Status-Active%20Development-orange?style=flat-square" alt="Development status"/>
 </p>
 
@@ -59,47 +61,137 @@ ECHO moves organizational knowledge from passive storage to contextual intellige
 
 > **ECHO doesn't just help organizations remember what happened. It helps them understand what matters now.**
 
-## 03. How ECHO Works
+---
+
+## 03. SharedMemory — The Intelligence Behind ECHO
+
+### Your Agents Don't Just Remember. They Understand What Changed.
+
+Most AI systems retrieve information from a collection of documents.
+
+ECHO takes a different approach: it aims to maintain a shared, continuously evolving understanding of organizational knowledge.
+
+Introducing **SharedMemory**, ECHO's flagship innovation.
+
+SharedMemory is designed to connect information across documents, meetings, decisions and AI interactions, allowing organizational knowledge to evolve without losing its history.
+
+### The Problem with Traditional AI Memory
+
+Imagine an organization that makes an important project decision in January.
+
+In March, a meeting changes that decision.
+
+In traditional document-based systems, both versions may continue to exist independently. An AI assistant might retrieve the older information without understanding that it has been superseded.
+
+ECHO aims to solve this problem.
+
+### How SharedMemory Works
+
+1. **Capture:** Ingest information from organizational documents and meeting conversations.
+2. **Extract:** Identify decisions, entities, events, relationships and supporting evidence.
+3. **Connect:** Associate new information with relevant existing memories.
+4. **Compare:** Detect whether information is new, extends an existing decision, supersedes it, contradicts it or duplicates it.
+5. **Preserve:** Maintain the historical record rather than silently overwriting previous knowledge.
+6. **Recall:** Retrieve the latest understanding alongside relevant historical context.
+7. **Verify:** Present supporting evidence and explain why the information is relevant.
+
+### Example: A Decision That Evolves
+
+| January — Original decision | March — Updated decision |
+|---|---|
+| Launch planned for April | Launch postponed to June |
+| Original project timeline | Updated project timeline |
+| Original meeting record | New meeting record |
+
+When asked:
+
+**"Why was the project launch postponed?"**
+
+ECHO should:
+
+- Retrieve the original April launch decision.
+- Identify the March meeting that introduced the change.
+- Connect the two decisions.
+- Explain the reason using the new meeting's evidence.
+- Preserve the original decision for historical reference.
+
+The result is not simply a search response. It is an explanation of how organizational knowledge evolved.
+
+### SharedMemory and Multi-Agent Intelligence
+
+SharedMemory is also designed to provide a common knowledge foundation for multiple specialized AI agents.
+
+Rather than each agent maintaining isolated context, agents can work from a shared organizational memory.
+
+Potential specialized agents include:
+
+| Agent | Responsibility |
+|---|---|
+| Meeting Agent | Extract decisions, action items and important discussions |
+| Knowledge Agent | Process documents and identify relationships |
+| Memory Agent | Maintain historical knowledge and detect changes |
+| Research Agent | Retrieve relevant organizational information |
+| Verification Agent | Check source evidence and contextual applicability |
+
+This architecture aims to reduce fragmented AI context and enable more consistent collaboration between specialized agents.
+
+### The Key Innovation
+
+**Traditional AI retrieves what an organization knows. SharedMemory aims to understand how that knowledge changes over time.**
+
+By combining memory evolution, historical preservation, contextual retrieval and source-grounded verification, ECHO moves toward a new approach to organizational intelligence.
+
+---
+
+## 04. How ECHO Works
 
 ECHO follows a continuous knowledge lifecycle.
 
 ```text
-       CAPTURE
-          |
-          v
-  Documents & Meetings
-          |
-          v
-       PROCESS
-          |
-          v
-  Extract Context & Meaning
-          |
-          v
-        CONNECT
-          |
-          v
-  Link Related Knowledge
-          |
-          v
-        REMEMBER
-          |
-          v
-  Build Organizational Memory
-          |
-          v
-         RECALL
-          |
-          v
-  Retrieve Relevant Knowledge
-          |
-          v
-       TAKE ACTION
+             CAPTURE
+                |
+                v
+       Documents & Meetings
+                |
+                v
+             PROCESS
+                |
+                v
+      Extract Context & Meaning
+                |
+                v
+              CONNECT
+                |
+                v
+       Link Related Knowledge
+                |
+                v
+             REMEMBER
+                |
+                v
+      Build Organizational Memory
+                |
+                v
+              RECALL
+                |
+                v
+      Retrieve Relevant Knowledge
+                |
+                v
+             VERIFY
+                |
+                v
+       Source-Grounded Answers
+                |
+                v
+            TAKE ACTION
 ```
 
 The goal is to make organizational knowledge accessible at the exact moment it becomes useful.
 
-## 04. Key Features
+---
+
+## 05. Key Features
 
 ### 1. Zero-Friction Knowledge Capture
 
@@ -127,11 +219,11 @@ Interact with ECHO without constantly switching applications.
 - Real-time speech transcription.
 - On-screen voice interaction fallback.
 
-The next implementation priority is testing the global `Ctrl + Shift + Space` shortcut before moving to the translucent live meeting overlay.
+The next implementation priority is testing the global `Ctrl + Shift + Space` shortcut before proceeding to the translucent live meeting overlay.
 
 ### 3. Intelligent Meeting Capture
 
-ECHO can capture meeting audio through the microphone and Windows system playback audio.
+ECHO supports a meeting capture workflow designed to preserve important conversations.
 
 - Explicit Start Meeting and Stop Meeting controls.
 - Microphone capture.
@@ -140,7 +232,7 @@ ECHO can capture meeting audio through the microphone and Windows system playbac
 - Interim and final transcript segments.
 - Saved meeting records and transcripts.
 
-Meeting capture is always initiated explicitly by the user.
+Meeting capture is initiated explicitly by the user.
 
 ### 4. Organizational Memory Timeline
 
@@ -179,8 +271,6 @@ This creates a continuously evolving knowledge base instead of an unorganized co
 
 A contextual intelligence layer designed to surface useful information while users work or participate in meetings.
 
-For example:
-
 Imagine a team discussing a project deadline.
 
 ECHO could surface:
@@ -211,9 +301,9 @@ Rather than simply presenting a similar document, the system should explain:
 
 ---
 
-## 05. What Makes ECHO Different?
+## 06. What Makes ECHO Different?
 
-| Traditional tools | ECHO's intended approach |
+| Traditional AI tools | ECHO's intended approach |
 |---|---|
 | Store documents | Build connected organizational memory |
 | Search keywords | Retrieve contextual knowledge |
@@ -222,22 +312,67 @@ Rather than simply presenting a similar document, the system should explain:
 | Treat information independently | Connect related memories |
 | Preserve static records | Track how knowledge evolves |
 | Require manual searching | Proactively surface useful context |
+| Maintain isolated agent context | Shared organizational memory across agents |
 
 ### Our Core Differentiator
 
-**Memory Diff + Applicability Proof**
+**SharedMemory + Memory Diff + Applicability Proof**
 
-These two capabilities form the foundation of ECHO's intended intelligence layer.
+These capabilities form the foundation of ECHO's intended intelligence layer.
 
-Memory Diff understands how knowledge changes.
-
-Applicability Proof explains why existing knowledge matters in a new situation.
+- SharedMemory connects knowledge.
+- Memory Diff understands how knowledge changes.
+- Applicability Proof explains why existing knowledge matters in a new situation.
 
 Together, they aim to turn organizational memory into an active intelligence system.
 
 ---
 
-## 06. Technology Stack
+## 07. AI Intelligence Layer
+
+ECHO integrates **AdaptionLabs** as its configured AI model provider, using the `qwen3.5-397b` model.
+
+The AI intelligence layer is designed to power the understanding and reasoning capabilities behind ECHO's organizational memory.
+
+### AI Model Configuration
+
+| Component | Technology |
+|---|---|
+| AI provider | AdaptionLabs |
+| Configured model | `qwen3.5-397b` |
+| Model authentication | AdaptionLabs API Key |
+| Speech recognition | Deepgram |
+| Backend orchestration | Python + FastAPI |
+
+### Role of the AI Model
+
+The configured model is intended to support:
+
+- Understanding natural-language questions.
+- Extracting structured information from documents.
+- Identifying important decisions and project context.
+- Understanding relationships between information.
+- Supporting contextual organizational knowledge retrieval.
+- Generating explanations grounded in retrieved information.
+
+### AI-Powered SharedMemory
+
+The SharedMemory architecture is designed to combine AI reasoning with persistent organizational data.
+
+Rather than relying exclusively on a model's conversational context, ECHO maintains organizational knowledge in its cloud database.
+
+This separation is important:
+
+- The AI model provides language understanding and reasoning.
+- PostgreSQL maintains persistent organizational memory.
+- The retrieval layer supplies relevant historical information.
+- Source references allow generated answers to be checked against original records.
+
+**The objective: AI that understands organizational context without treating generated answers as unquestionable facts.**
+
+---
+
+## 08. Technology Stack
 
 | Layer | Technology |
 |---|---|
@@ -247,64 +382,140 @@ Together, they aim to turn organizational memory into an active intelligence sys
 | Backend | Python, FastAPI |
 | Desktop integration | Electron APIs |
 | Global keyboard input | uiohook-napi |
+| AI provider | AdaptionLabs |
+| Configured AI model | Qwen3.5-397B |
 | Speech transcription | Deepgram |
 | Audio processing | Web Audio API |
-| Local database | SQLite |
-| Production database foundation | PostgreSQL |
-| Vector search foundation | pgvector |
+| Database | Supabase PostgreSQL |
+| ORM | SQLAlchemy |
+| Database driver | asyncpg |
+| Object storage | Supabase Storage |
+| Cloud hosting | Railway |
 | Document processing | Python extraction pipeline |
 | Real-time communication | WebSockets |
 
-### Architecture Overview
+---
+
+## 09. Cloud Infrastructure & Architecture
+
+ECHO uses a cloud-backed architecture to maintain persistent organizational knowledge across application sessions.
+
+### Infrastructure
+
+| Service | Responsibility |
+|---|---|
+| Railway | Backend application hosting |
+| Supabase PostgreSQL | Persistent relational database |
+| Supabase Storage | Uploaded document storage |
+| AdaptionLabs | Configured AI model provider |
+| Deepgram | Live speech transcription |
+| Electron | Desktop application |
+| React | User interface |
+| FastAPI | Backend API and orchestration |
+
+### System Architecture
 
 ```text
-+--------------------------------------+
-|          ECHO DESKTOP APP            |
-|                                      |
-|   Floating Widget  <--> Dashboard    |
-|         |                 |          |
-|         +--------+--------+          |
-|                  |                   |
-|          Electron + React            |
-+------------------+-------------------+
-                   |
-                   v
-+--------------------------------------+
-|             FASTAPI                  |
-|                                      |
-|  Document Ingestion                  |
-|  Meeting Management                  |
-|  Search                              |
-|  Transcription WebSocket             |
-+------------------+-------------------+
-                   |
-          +--------+--------+
-          |                 |
-          v                 v
-+------------------+  +----------------+
-|   LOCAL STORAGE  |  |   DEEPGRAM     |
-|                  |  |                |
-| SQLite Database  |  | Live Speech    |
-| Uploaded Files   |  | Transcription  |
-| Meeting Records  |  |                |
-+------------------+  +----------------+
-          |
-          v
-+--------------------------------------+
-|       FUTURE MEMORY INTELLIGENCE     |
-|                                      |
-| Structured Knowledge Extraction     |
-| Decision Ledger                     |
-| Memory Diff Engine                  |
-| Hybrid Retrieval                    |
-| Applicability Proof                 |
-| Live Memory Whisperer               |
-+--------------------------------------+
++------------------------------------------+
+|              ECHO DESKTOP                |
+|                                          |
+|       Electron + React + Vite            |
+|                                          |
+|   Floating Widget | Full Dashboard       |
++--------------------+---------------------+
+                     |
+                     | HTTPS / WebSocket
+                     |
+                     v
++------------------------------------------+
+|            RAILWAY CLOUD                 |
+|                                          |
+|                FASTAPI                   |
+|                                          |
+|  Document Processing                     |
+|  Meeting Management                      |
+|  Knowledge Retrieval                     |
+|  AI Orchestration                        |
+|  Transcription Management                |
++--------------------+---------------------+
+                     |
+          +----------+-----------+
+          |          |            |
+          v          v            v
++-------------+ +----------+ +------------+
+|  SUPABASE   | | ADAPTION | | DEEPGRAM   |
+|             | |  LABS    | |            |
+| PostgreSQL  | |          | | Live       |
+|             | | Qwen3.5  | | Speech     |
+| Persistent  | |  -397B   | | Transcrip- |
+| Memory      | |          | | tion       |
++-------------+ +----------+ +------------+
+       |
+       v
++------------------------------------------+
+|            SUPABASE STORAGE              |
+|                                          |
+|        Uploaded Organizational Files    |
+|                                          |
+|          PDF | DOCX | TXT | MD           |
++------------------------------------------+
 ```
+
+### Cloud-First Design
+
+Unlike a local-only knowledge application, ECHO requires a cloud PostgreSQL connection.
+
+The backend validates `DATABASE_URL` during initialization and rejects SQLite configurations.
+
+This architecture provides the foundation for:
+
+- Persistent memory across application restarts.
+- Centralized organizational knowledge.
+- Cloud-hosted document storage.
+- Consistent backend access.
+- Future multi-user and multi-agent functionality.
 
 ---
 
-## 07. Project Structure
+## 10. Database & Storage Architecture
+
+### PostgreSQL — Organizational Memory
+
+ECHO uses PostgreSQL through SQLAlchemy's asynchronous database engine and the `asyncpg` driver.
+
+Database initialization uses SQLAlchemy declarative models.
+
+The application requires a valid cloud PostgreSQL connection.
+
+SQLite is intentionally disabled.
+
+### Supabase Storage — Document Persistence
+
+Uploaded files are stored in Supabase Storage rather than the backend's temporary filesystem.
+
+The configured storage bucket is:
+
+```text
+echo-documents
+```
+
+The backend processes uploaded documents, extracts their content, and maintains the corresponding application records in PostgreSQL.
+
+### Database Initialization
+
+The current database initialization uses:
+
+```python
+await conn.run_sync(Base.metadata.create_all)
+```
+
+This creates missing tables but does not automatically migrate existing tables when models change.
+
+Alembic migrations are recommended for controlled production schema evolution.
+
+---
+
+## 11. Project Structure
 
 ```text
 echo-starter/
@@ -316,7 +527,11 @@ echo-starter/
 ├── services/
 │   └── api/
 │       ├── echo_api/
-│       │   └── FastAPI application
+│       │   ├── main.py
+│       │   ├── config.py
+│       │   ├── database.py
+│       │   └── models.py
+│       │
 │       └── requirements.txt
 │
 ├── db/
@@ -331,10 +546,6 @@ echo-starter/
 │   ├── setup.ps1
 │   └── run-echo.ps1
 │
-├── data/
-│   ├── echo.db
-│   └── uploads/
-│
 ├── .env.example
 ├── .gitignore
 ├── package.json
@@ -344,7 +555,7 @@ echo-starter/
 
 ---
 
-## 08. Getting Started
+## 12. Getting Started
 
 ### Prerequisites
 
@@ -354,9 +565,10 @@ Make sure the following are installed:
 - Node.js 22 LTS or newer
 - Python 3.10 or newer
 - npm
+- Supabase project
+- Railway account for cloud deployment
+- AdaptionLabs API key
 - Deepgram API key
-
-PostgreSQL/Supabase is optional for local development.
 
 ### 1. Clone the Repository
 
@@ -374,19 +586,28 @@ Copy-Item .env.example .env
 Open `.env` and configure:
 
 ```env
+# AI PROVIDER
+ADAPTION_API_KEY=your_adaption_api_key
+ADAPTION_MODEL=qwen3.5-397b
+
+# SPEECH TRANSCRIPTION
 DEEPGRAM_API_KEY=your_deepgram_api_key
 
-DATABASE_URL=sqlite+aiosqlite:///./data/echo.db
+# CLOUD DATABASE
+DATABASE_URL=your_supabase_postgresql_connection_string
 
-GEMINI_API_KEY=
-OPENAI_API_KEY=
+# SUPABASE STORAGE
+SUPABASE_URL=https://your-project.supabase.co
+SUPABASE_SERVICE_ROLE_KEY=your_service_role_key
+SUPABASE_STORAGE_BUCKET=echo-documents
 
+# APPLICATION
 MAX_UPLOAD_MB=25
 ```
 
-The Deepgram API key is required for live transcription.
+The database URL must use PostgreSQL with the asynchronous `asyncpg` driver.
 
-Gemini and OpenAI keys are optional placeholders for future milestones and are not required by the current starter.
+The Deepgram and AdaptionLabs credentials must be configured for their respective integrations.
 
 **Never commit your real `.env` file or expose API keys in frontend code.**
 
@@ -450,11 +671,13 @@ After configuration, the launcher script can start the backend and desktop appli
 .\scripts\run-echo.ps1
 ```
 
+**Note:** The backend requires a reachable cloud PostgreSQL database and valid cloud service credentials, even when running locally.
+
 ---
 
-## 09. API Reference
+## 13. API Reference
 
-The current starter exposes the following API operations.
+The backend exposes API operations for document ingestion, search, meeting management and transcription.
 
 | Method | Endpoint | Description |
 |---|---|---|
@@ -469,64 +692,106 @@ The current starter exposes the following API operations.
 
 For interactive API testing, visit:
 
-`http://127.0.0.1:8000/docs`
+```text
+http://127.0.0.1:8000/docs
+```
 
 ---
 
-## 10. Database Architecture
+## 14. Deployment Architecture
 
-ECHO currently supports SQLite for local development.
+### Backend Deployment — Railway
 
-The repository also includes an initial PostgreSQL schema designed to support the larger organizational memory model.
+The FastAPI backend runs as a cloud service on Railway.
 
-### Local Development
+Deployment requires:
 
-SQLite is created automatically at:
+1. A valid cloud PostgreSQL connection.
+2. Supabase Storage configuration.
+3. AdaptionLabs API credentials.
+4. Deepgram API credentials.
+5. Correct application startup configuration.
+6. A working database connection.
 
-```text
-data/echo.db
-```
+### Database — Supabase
 
-### PostgreSQL / Supabase
+Supabase provides PostgreSQL persistence and object storage.
 
-The initial PostgreSQL schema is available at:
+The database is mandatory for backend operation.
 
-```text
-db/schema.sql
-```
+### Desktop — Electron
 
-For PostgreSQL/Supabase:
+The desktop application communicates with the deployed backend rather than relying on a local SQLite database.
 
-1. Create a database.
-2. Enable the `pgvector` extension.
-3. Execute `db/schema.sql`.
-4. Configure `DATABASE_URL` in `.env`.
+This separation allows the desktop interface and cloud intelligence services to evolve independently.
 
-Example:
+### Production Readiness
 
-```env
-DATABASE_URL=postgresql+asyncpg://USER:PASSWORD@HOST:5432/postgres
-```
+Before production use, the following should be addressed:
 
-Never commit database credentials.
+- Database connectivity monitoring.
+- Database migrations with Alembic.
+- API authentication and authorization.
+- Restricted CORS origins.
+- Secure document access.
+- Database and storage consistency.
+- Error handling and retry mechanisms.
+- Logging and monitoring.
+- Backup and recovery procedures.
 
 ---
 
-## 11. Development Roadmap
+## 15. Privacy & Security
+
+Organizational information can be sensitive. ECHO is designed with explicit capture controls and a privacy-conscious architecture.
+
+### Current safeguards
+
+- Meeting recording requires explicit user action.
+- A recording notice is presented before capture.
+- Users can stop recording.
+- The video track used to obtain Windows system audio is stopped immediately and is not uploaded.
+- Deepgram receives audio for transcription.
+- API keys remain on the backend.
+- Uploaded documents are stored in Supabase Storage.
+- Persistent application data is stored in cloud PostgreSQL.
+
+### Current Security Limitations
+
+The starter is not yet production-ready for confidential organizational data.
+
+It does not yet implement all of the following:
+
+- User authentication.
+- Multi-tenant isolation.
+- Source-level permission mirroring.
+- Production encryption-at-rest configuration.
+- Production audit enforcement.
+
+Before using real organizational data, these controls must be implemented and tested.
+
+Always obtain participant consent and follow applicable recording laws and organizational policies.
+
+---
+
+## 16. Development Roadmap
 
 ECHO is being developed incrementally, with a focus on building a reliable foundation before introducing more advanced intelligence.
 
-### Phase 1 — Desktop Foundation
+### Phase 1 — Desktop & Cloud Foundation
 
 - [x] Electron desktop application
 - [x] Floating widget
 - [x] Full dashboard
 - [x] FastAPI backend
+- [x] Cloud PostgreSQL configuration
+- [x] Supabase Storage integration
 - [x] Document ingestion
 - [x] Basic searchable index
 - [x] Meeting records
 - [x] Deepgram live transcription
 - [x] Initial relational database schema
+- [x] AdaptionLabs model configuration
 
 ### Phase 2 — Interaction & Knowledge Processing
 
@@ -545,6 +810,7 @@ ECHO is being developed incrementally, with a focus on building a reliable found
 - [ ] Memory Diff Engine
 - [ ] Knowledge timeline
 - [ ] Post-meeting summaries
+- [ ] Historical decision tracking
 
 ### Phase 4 — Proactive Intelligence
 
@@ -552,6 +818,8 @@ ECHO is being developed incrementally, with a focus on building a reliable found
 - [ ] Applicability Proof Engine
 - [ ] Evidence-backed contextual suggestions
 - [ ] Contextual memory notifications
+- [ ] SharedMemory orchestration
+- [ ] Specialized agent collaboration
 
 ### Phase 5 — Organizational Integration
 
@@ -568,61 +836,41 @@ ECHO is being developed incrementally, with a focus on building a reliable found
 
 ---
 
-## 12. Privacy & Security
-
-Organizational information can be sensitive. ECHO is designed with explicit capture controls and a privacy-conscious architecture.
-
-Current safeguards:
-
-- Meeting recording requires explicit user action.
-- A recording notice is presented before capture.
-- Users can stop recording.
-- The video track used to obtain Windows system audio is stopped immediately and is not uploaded.
-- Deepgram receives audio for transcription.
-- API keys remain on the backend.
-- Local development data is stored separately from source code.
-
-### Current Security Limitations
-
-The starter is not yet production-ready for confidential organizational data.
-
-It does not yet implement:
-
-- User authentication.
-- Multi-tenant isolation.
-- Source-level permission mirroring.
-- Production encryption-at-rest configuration.
-- Production audit enforcement.
-
-Before using real organizational data, these controls must be implemented and tested.
-
-Always obtain participant consent and follow applicable recording laws and organizational policies.
-
----
-
-## 13. Current Limitations
+## 17. Current Limitations
 
 ECHO is an actively developed prototype.
 
-The current implementation provides the desktop foundation, document ingestion, basic lexical search, meeting records, and live transcription.
+The current implementation provides the desktop foundation, cloud-backed database configuration, document ingestion, basic lexical search, meeting records and live transcription.
 
-Advanced knowledge extraction, Memory Diff, contextual AI retrieval, integrations, and the Applicability Proof Engine are planned capabilities.
+The AdaptionLabs model is configured in the backend settings. Individual AI capabilities should be considered operational only when their corresponding inference workflows have been implemented and tested.
 
-Document uploads currently support PDF, DOCX, TXT, and Markdown with a default 25 MB limit.
+Advanced knowledge extraction, SharedMemory orchestration, Memory Diff, contextual AI retrieval, multi-agent collaboration, integrations and the Applicability Proof Engine are planned capabilities.
+
+Document uploads support PDF, DOCX, TXT and Markdown with a default 25 MB limit.
 
 The current search implementation is lexical rather than full semantic retrieval.
 
 System audio capture depends on Windows audio capture support and the selected playback device.
 
-These distinctions are intentional: the project documents what exists today while making its future direction clear.
+These distinctions are intentional: ECHO documents what exists today while making its future direction clear.
 
 ---
 
-## 14. Vision
+## 18. Why ECHO Matters
 
-The long-term vision of ECHO is to become an organization's persistent memory layer.
+Organizations shouldn't have to repeatedly rediscover their own knowledge.
 
-Imagine joining a project halfway through its lifecycle.
+A team shouldn't need to search through hundreds of files to understand why a decision was made.
+
+A new employee shouldn't have to reconstruct months of project history.
+
+An AI assistant shouldn't confidently return an outdated decision without recognizing that it has changed.
+
+ECHO aims to address these challenges by creating a persistent, connected and evolving organizational memory.
+
+### Our Vision
+
+Imagine joining an organization halfway through a major project.
 
 Instead of asking ten people for context, searching through hundreds of documents, or reconstructing decisions from old conversations, you could ask ECHO.
 
@@ -639,23 +887,76 @@ Knowledge should not disappear into forgotten conversations or disconnected file
 
 It should remain accessible, connected, and useful.
 
+---
+
+## 19. The ECHO Difference
+
+**We are not building another chatbot.**
+
+We are building an organizational memory layer that aims to understand how knowledge is created, connected, changed and reused.
+
+Our approach combines:
+
+- Persistent cloud-backed memory.
+- AI-powered information understanding.
+- Historical knowledge preservation.
+- SharedMemory architecture.
+- Contextual retrieval.
+- Evidence-based answers.
+- Proactive organizational intelligence.
+
 **ECHO — Because organizations should never have to forget what they have already learned.**
 
 ---
 
-## 15. Built For
+## 20. Built For
 
-**TRIVORA Hackathon — Project ECHO**
+<p align="center">
+  <strong>TRIVORA HACKATHON</strong>
+</p>
+
+<p align="center">
+  <strong>PROJECT ECHO</strong>
+</p>
+
+<p align="center">
+  From forgotten information to organizational intelligence.
+</p>
 
 Repository: [MDxWaasiq/echo-starter](https://github.com/MDxWaasiq/echo-starter)
 
-Built with the vision of making organizational knowledge persistent, connected, and intelligent.
-
 ---
 
-## 16. Third-Party Acknowledgements
+## 21. Third-Party Acknowledgements
 
 ECHO uses open-source frameworks and external services as part of its development.
 
-Refer to [`docs/THIRD_PARTY.md`](docs/THIRD_PARTY.md) for the project's third-party disclosures.
+Key technologies and services include:
 
+- Electron
+- React
+- Vite
+- Python
+- FastAPI
+- SQLAlchemy
+- PostgreSQL
+- Supabase
+- Railway
+- AdaptionLabs
+- Deepgram
+
+Refer to the project's third-party disclosures and applicable licenses for further information.
+
+---
+
+<p align="center">
+  <strong>● ECHO</strong>
+</p>
+
+<p align="center">
+  <em>Capture once. Understand deeply. Remember intelligently.</em>
+</p>
+
+<p align="center">
+  <sub>Building the memory layer for organizations.</sub>
+</p>
