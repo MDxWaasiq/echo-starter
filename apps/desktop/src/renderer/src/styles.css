@@ -1500,3 +1500,303 @@ body:has(.orb-shell.has-ptt-answer),
   margin-top: 9px;
   padding-top: 8px;
 }
+
+/* ECHO orb refresh. The transparent 180×180 widget stays the same size. */
+.orb-shell:not(.has-ptt-answer):not(.has-meeting-copilot)::before {
+  content: '';
+  position: absolute;
+  z-index: 1;
+  width: 122px;
+  height: 122px;
+  border-radius: 50%;
+  padding: 1px;
+  background: conic-gradient(
+    from 15deg,
+    transparent 0 18%,
+    rgba(111, 231, 255, .08) 24%,
+    rgba(111, 231, 255, .9) 34%,
+    rgba(147, 123, 255, .72) 48%,
+    transparent 61% 78%,
+    rgba(111, 231, 255, .45) 88%,
+    transparent 96%
+  );
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+  mask-composite: exclude;
+  opacity: .9;
+  pointer-events: none;
+  animation: echo-orbit 12s linear infinite;
+}
+
+.orb-shell:not(.has-ptt-answer):not(.has-meeting-copilot) .echo-orb {
+  width: 64px;
+  height: 64px;
+  border: 1px solid rgba(184, 247, 255, .9);
+  background:
+    radial-gradient(circle at 30% 24%, rgba(255,255,255,.48), transparent 28%),
+    radial-gradient(circle at 36% 28%, #60e2ef 0%, #417ce4 46%, #24265f 100%);
+  box-shadow:
+    inset 0 1px 8px rgba(255,255,255,.38),
+    inset 0 -8px 18px rgba(13, 23, 77, .72);
+}
+
+.orb-shell:not(.has-ptt-answer):not(.has-meeting-copilot) .echo-orb:hover {
+  transform: scale(1.06);
+  box-shadow:
+    0 0 0 6px rgba(99, 210, 244, .12),
+    0 0 32px rgba(66, 194, 255, .76),
+    0 0 64px rgba(116, 92, 255, .38),
+    inset 0 1px 8px rgba(255,255,255,.4),
+    inset 0 -8px 18px rgba(13, 23, 77, .72);
+}
+.orb-shell:not(.has-ptt-answer):not(.has-meeting-copilot):hover .echo-orb,
+.orb-shell:not(.has-ptt-answer):not(.has-meeting-copilot):focus-within .echo-orb {
+  box-shadow: 0 0 0 5px rgba(99, 210, 244, .12), 0 0 24px rgba(66, 194, 255, .55), inset 0 1px 8px rgba(255,255,255,.4), inset 0 -8px 18px rgba(13,23,77,.72);
+}
+
+.orb-shell:not(.has-ptt-answer):not(.has-meeting-copilot) .orb-aura {
+  width: 102px;
+  height: 102px;
+  background: rgba(83, 157, 255, .56);
+  filter: blur(28px);
+}
+
+.orb-shell:not(.has-ptt-answer):not(.has-meeting-copilot) .orb-caption {
+  color: #dbf8ff;
+  font-size: 8px;
+  letter-spacing: .24em;
+  text-shadow: 0 0 12px rgba(99, 218, 255, .95);
+}
+
+.orb-shell:not(.has-ptt-answer):not(.has-meeting-copilot) .orb-hover-menu button {
+  border-color: rgba(157, 224, 255, .5);
+  background: rgba(13, 24, 47, .94);
+  box-shadow: 0 4px 14px rgba(0,0,0,.28), 0 0 12px rgba(71, 196, 255, .22);
+}
+
+.orb-shell:not(.has-ptt-answer):not(.has-meeting-copilot) .orb-hover-menu button:hover {
+  background: linear-gradient(145deg, #3c7de0, #5542a7);
+}
+
+.orb-shell:not(.has-ptt-answer):not(.has-meeting-copilot) .echo-orb.is-active {
+  border-color: rgba(255, 196, 210, .95);
+  background:
+    radial-gradient(circle at 30% 24%, rgba(255,255,255,.48), transparent 28%),
+    radial-gradient(circle at 36% 28%, #ff9fae 0%, #ed547e 48%, #762b63 100%);
+  box-shadow: 0 0 0 5px rgba(255, 99, 145, .12), 0 0 34px rgba(255, 76, 132, .72), inset 0 1px 8px rgba(255,255,255,.35);
+}
+
+.orb-shell:not(.has-ptt-answer):not(.has-meeting-copilot) .orb-aura.active {
+  background: rgba(255, 75, 125, .72);
+}
+
+@keyframes echo-orbit {
+  to { transform: rotate(360deg); }
+}
+
+/* Keep the answer window and its web content exactly aligned at 440×360. */
+html:has(.orb-shell.has-ptt-answer),
+body:has(.orb-shell.has-ptt-answer),
+#root:has(.orb-shell.has-ptt-answer) {
+  width: 440px !important;
+  height: 360px !important;
+  min-width: 440px !important;
+  min-height: 360px !important;
+  max-width: 440px !important;
+  max-height: 360px !important;
+  overflow: hidden !important;
+}
+
+.orb-shell.has-ptt-answer {
+  width: 440px !important;
+  height: 360px !important;
+  min-width: 440px !important;
+  min-height: 360px !important;
+  max-width: 440px !important;
+  max-height: 360px !important;
+  padding: 8px 18px 14px !important;
+  gap: 0 !important;
+}
+
+.orb-shell.has-ptt-answer > .echo-orb {
+  margin-top: 10px !important;
+}
+
+.orb-shell.has-ptt-answer > .orb-caption {
+  margin-top: 5px !important;
+}
+
+.orb-shell.has-ptt-answer .ptt-answer-panel {
+  flex: 1 1 auto !important;
+  width: 100% !important;
+  min-width: 0 !important;
+  min-height: 0 !important;
+  max-height: none !important;
+  margin: 8px 0 0 !important;
+  overflow-x: hidden !important;
+  overflow-y: auto !important;
+}
+
+.orb-shell.has-ptt-answer .ptt-question p {
+  -webkit-line-clamp: 2;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .orb-shell:not(.has-ptt-answer):not(.has-meeting-copilot)::before,
+  .orb-shell:not(.has-ptt-answer):not(.has-meeting-copilot) .orb-aura,
+  .orb-shell:not(.has-ptt-answer):not(.has-meeting-copilot) .echo-orb.is-active {
+    animation: none !important;
+  }
+}
+
+/* No idle halo: glow is a deliberate hover or push-to-talk state. */
+.orb-shell:not(.has-ptt-answer):not(.has-meeting-copilot)::before {
+  opacity: .24;
+  animation: none;
+  transition: opacity .2s ease;
+}
+.orb-shell:not(.has-ptt-answer):not(.has-meeting-copilot) > .orb-aura {
+  width: 62px;
+  height: 62px;
+  opacity: 0;
+  filter: blur(18px);
+  animation: none;
+  transition: opacity .2s ease, transform .2s ease;
+}
+.orb-shell:not(.has-ptt-answer):not(.has-meeting-copilot):hover::before,
+.orb-shell:not(.has-ptt-answer):not(.has-meeting-copilot):focus-within::before {
+  opacity: .9;
+  animation: echo-orbit 8s linear infinite;
+}
+.orb-shell:not(.has-ptt-answer):not(.has-meeting-copilot):hover > .orb-aura,
+.orb-shell:not(.has-ptt-answer):not(.has-meeting-copilot):focus-within > .orb-aura {
+  opacity: .55;
+  animation: echo-glow 2.5s ease-in-out infinite;
+}
+.orb-shell.has-ptt-answer > .orb-aura { opacity: 0; }
+.orb-shell.has-ptt-answer > .orb-aura.active {
+  opacity: .72;
+  animation: echo-glow 1.5s ease-in-out infinite;
+}
+.orb-shell.has-meeting-copilot > .orb-aura,
+.orb-shell.has-meeting-copilot > .orb-aura.active { opacity: 0; animation: none; }
+.orb-shell.has-meeting-copilot > .echo-orb.is-active { animation: none; box-shadow: inset 0 1px 8px rgba(255,255,255,.28); }
+.orb-shell.has-meeting-copilot:hover > .orb-aura,
+.orb-shell.has-meeting-copilot:focus-within > .orb-aura {
+  opacity: .32;
+  animation: echo-glow 2.5s ease-in-out infinite;
+}
+
+/* Responsive meeting geometry follows Electron's clamped work-area bounds. */
+html:has(.orb-shell.has-meeting-copilot),
+body:has(.orb-shell.has-meeting-copilot),
+#root:has(.orb-shell.has-meeting-copilot) {
+  width: 100% !important;
+  height: 100% !important;
+  min-width: 0 !important;
+  min-height: 0 !important;
+  max-width: none !important;
+  max-height: none !important;
+  margin: 0 !important;
+  padding: 0 !important;
+  overflow: hidden !important;
+}
+.orb-shell.has-meeting-copilot {
+  width: 100% !important;
+  height: 100% !important;
+  min-width: 0 !important;
+  min-height: 0 !important;
+  max-width: none !important;
+  max-height: none !important;
+  overflow: hidden !important;
+}
+.orb-shell.has-meeting-copilot .meeting-copilot-shell {
+  position: relative !important;
+  inset: auto !important;
+  width: 100% !important;
+  height: 100% !important;
+  min-width: 0 !important;
+  min-height: 0 !important;
+  max-width: none !important;
+  max-height: none !important;
+  box-sizing: border-box !important;
+  overflow-x: hidden !important;
+  overflow-y: auto !important;
+}
+
+.meeting-row.is-expanded {
+  flex-wrap: wrap;
+  border-color: #a9c9e5;
+  box-shadow: 0 10px 25px rgba(31, 74, 112, .08);
+}
+.meeting-info { min-width: 0; }
+.meeting-memory-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  margin-top: 9px;
+  padding: 6px 9px;
+  border: 1px solid #dce7f0;
+  border-radius: 8px;
+  background: #f6f9fc;
+  color: #376b96;
+  font-size: 10px;
+  font-weight: 700;
+}
+.meeting-memory-toggle:hover { background: #eaf3fa; border-color: #b8d2e7; }
+.meeting-memory-toggle svg { transition: transform .18s ease; }
+.meeting-memory-toggle svg.is-rotated { transform: rotate(180deg); }
+.meeting-memory-panel {
+  width: calc(100% - 51px);
+  min-width: 0;
+  margin: 14px 0 0 51px;
+  padding: 14px;
+  border: 1px solid #e4ebf2;
+  border-radius: 12px;
+  background: linear-gradient(145deg, #fbfdff, #f5f8fb);
+}
+.meeting-memory-tabs {
+  display: flex;
+  gap: 7px;
+  padding-bottom: 11px;
+  border-bottom: 1px solid #e4ebf2;
+}
+.meeting-memory-tabs button {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 8px 10px;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  background: transparent;
+  color: #6b7f92;
+  font-size: 10px;
+  font-weight: 700;
+}
+.meeting-memory-tabs button.active {
+  border-color: #d7e7f4;
+  background: #eaf4fb;
+  color: #285e8a;
+}
+.meeting-ledger-items,
+.meeting-memory-events { display: grid; gap: 9px; padding-top: 11px; }
+.meeting-ledger-item {
+  padding: 12px;
+  border: 1px solid #e7edf3;
+  border-radius: 9px;
+  background: #fff;
+}
+.meeting-ledger-item > strong { display: block; margin-top: 8px; color: #243b52; font-size: 11px; line-height: 1.5; }
+.meeting-ledger-item > p { margin: 6px 0 0; color: #62778b; font-size: 10px; line-height: 1.5; }
+.meeting-ledger-item > small { display: block; margin-top: 8px; color: #8192a2; font-size: 9px; line-height: 1.4; overflow-wrap: anywhere; }
+.meeting-memory-event { display: flex; align-items: flex-start; gap: 12px; padding: 10px 4px; border-bottom: 1px solid #e9eef3; }
+.meeting-memory-event > .timeline-marker { position: static; flex: 0 0 10px; margin: 4px 0 0 2px; }
+.meeting-memory-event > div { min-width: 0; }
+.meeting-memory-event small { display: block; color: #8292a1; font-size: 9px; text-transform: capitalize; }
+.meeting-memory-event strong { display: block; margin-top: 4px; color: #2e4358; font-size: 11px; line-height: 1.45; }
+.meeting-memory-event p { margin: 4px 0 0; color: #6d7f90; font-size: 10px; line-height: 1.5; overflow-wrap: anywhere; }
+.meeting-memory-empty { display: flex; align-items: center; gap: 8px; margin: 0; padding: 14px 4px; color: #8191a0; font-size: 10px; }
+@media (max-width: 640px) {
+  .meeting-memory-panel { width: 100%; margin-left: 0; }
+  .meeting-memory-tabs button { flex: 1; justify-content: center; }
+}

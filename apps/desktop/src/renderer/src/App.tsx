@@ -81,6 +81,35 @@ type Meeting = {
   transcript_text: string
 }
 
+type MeetingMemoryDecision = {
+  id: string
+  decision: string
+  rationale: string[]
+  alternatives: string[]
+  assumptions: string[]
+  owner: string | null
+  status: string
+  decided_at: string | null
+  created_at: string | null
+  source: string
+  source_type: string
+  source_id: string
+  source_title: string
+  confidence: number | null
+}
+
+type MeetingMemoryData = {
+  decisions: MeetingMemoryDecision[]
+  actions: Array<{
+    id: string
+    description: string
+    owner: string | null
+    due_at: string | null
+    status: string
+  }>
+  timeline: TimelineEvent[]
+}
+
 type AskSource = {
   kind: string
   id: string
@@ -219,6 +248,10 @@ function App() {
   const [insightsStatus, setInsightsStatus] = useState('Waiting for context')
 
   const [meetings, setMeetings] = useState<Meeting[]>([])
+  const [expandedMeetingId, setExpandedMeetingId] = useState<string | null>(null)
+  const [meetingMemory, setMeetingMemory] = useState<Record<string, MeetingMemoryData>>({})
+  const [meetingMemoryLoadingId, setMeetingMemoryLoadingId] = useState<string | null>(null)
+  const [meetingMemoryTab, setMeetingMemoryTab] = useState<Record<string, 'ledger' | 'timeline'>>({})
 
   const [searchQuery, setSearchQuery] = useState('')
   const [askAnswer, setAskAnswer] = useState('')
@@ -942,6 +975,44 @@ function App() {
     }
   }
 
+  async function toggleMeetingMemory(meetingId: string) {
+    if (expandedMeetingId === meetingId) {
+      setExpandedMeetingId(null)
+      return
+    }
+    setExpandedMeetingId(meetingId)
+    setMeetingMemoryTab(current => ({ ...current, [meetingId]: current[meetingId] || 'ledger' }))
+    if (meetingMemory[meetingId]) return
+
+    setMeetingMemoryLoadingId(meetingId)
+    try {
+      let response = await fetch(`${API}/api/meetings/${meetingId}/memory`)
+      let data = await response.json() as MeetingMemoryData & { detail?: string }
+      if (!response.ok) throw new Error(data.detail || 'Could not load this meeting’s memory.')
+
+      const meeting = meetings.find(item => item.id === meetingId)
+      const hasSavedItems = data.decisions.length > 0 || data.actions.length > 0
+      if (!hasSavedItems && (meeting?.transcript_text?.trim().length || 0) > 20) {
+        const analysisResponse = await fetch(`${API}/api/meetings/${meetingId}/insights`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ transcript_text: meeting!.transcript_text.slice(-18000) }),
+        })
+        const analysis = await analysisResponse.json() as { detail?: string }
+        if (!analysisResponse.ok) throw new Error(analysis.detail || 'Could not analyze this meeting.')
+        response = await fetch(`${API}/api/meetings/${meetingId}/memory`)
+        data = await response.json() as MeetingMemoryData & { detail?: string }
+        if (!response.ok) throw new Error(data.detail || 'Could not refresh this meeting’s memory.')
+      }
+      setMeetingMemory(current => ({ ...current, [meetingId]: data }))
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Could not load this meeting’s memory.')
+      setExpandedMeetingId(null)
+    } finally {
+      setMeetingMemoryLoadingId(current => current === meetingId ? null : current)
+    }
+  }
+
   function formatDate(value: string | null) {
     if (!value) return 'Date not recorded'
     const date = new Date(value)
@@ -1494,7 +1565,7 @@ function App() {
                   </div>
                 ) : (
                   meetings.map(meeting => (
-                    <article className="meeting-row" key={meeting.id}>
+                    <article className={`meeting-row ${expandedMeetingId === meeting.id ? 'is-expanded' : ''}`} key={meeting.id}>
                       <div className="meeting-symbol">
                         <AudioLines size={18} />
                       </div>
@@ -1508,12 +1579,75 @@ function App() {
                           {meeting.status}
                         </small>
 
+                        <button
+                          className="meeting-memory-toggle"
+                          onClick={() => void toggleMeetingMemory(meeting.id)}
+                          aria-expanded={expandedMeetingId === meeting.id}
+                        >
+                          <span>{expandedMeetingId === meeting.id ? 'Hide meeting memory' : 'Open meeting ledger & timeline'}</span>
+                          {meetingMemoryLoadingId === meeting.id
+                            ? <LoaderCircle size={14} className="spin" />
+                            : <ChevronDown size={14} className={expandedMeetingId === meeting.id ? 'is-rotated' : ''} />}
+                        </button>
+
                         <p>
                           {meeting.transcript_text?.trim()
                             ? meeting.transcript_text.slice(0, 500)
                             : 'No final transcript segments have been saved yet.'}
                         </p>
                       </div>
+
+                      {expandedMeetingId === meeting.id && (
+                        <div className="meeting-memory-panel">
+                          <div className="meeting-memory-tabs" role="tablist" aria-label={`${meeting.title} memory`}>
+                            <button
+                              className={meetingMemoryTab[meeting.id] !== 'timeline' ? 'active' : ''}
+                              onClick={() => setMeetingMemoryTab(current => ({ ...current, [meeting.id]: 'ledger' }))}
+                              role="tab"
+                              aria-selected={meetingMemoryTab[meeting.id] !== 'timeline'}
+                            ><History size={14} /> Decision ledger</button>
+                            <button
+                              className={meetingMemoryTab[meeting.id] === 'timeline' ? 'active' : ''}
+                              onClick={() => setMeetingMemoryTab(current => ({ ...current, [meeting.id]: 'timeline' }))}
+                              role="tab"
+                              aria-selected={meetingMemoryTab[meeting.id] === 'timeline'}
+                            ><Activity size={14} /> Memory timeline</button>
+                          </div>
+
+                          {meetingMemoryLoadingId === meeting.id ? (
+                            <div className="meeting-memory-empty"><LoaderCircle size={16} className="spin" /> Loading meeting memory…</div>
+                          ) : meetingMemoryTab[meeting.id] === 'timeline' ? (
+                            <div className="meeting-memory-events">
+                              {(meetingMemory[meeting.id]?.timeline || []).map(event => (
+                                <article className="meeting-memory-event" key={`${event.type}-${event.id}`}>
+                                  <span className={`timeline-marker marker-${event.type}`} />
+                                  <div><small>{event.type} · {formatDate(event.event_at)}</small><strong>{event.title}</strong><p>{event.content}</p></div>
+                                </article>
+                              ))}
+                              {!meetingMemory[meeting.id]?.timeline.length && <p className="meeting-memory-empty">No memory events have been recorded for this meeting yet.</p>}
+                            </div>
+                          ) : (
+                            <div className="meeting-ledger-items">
+                              {(meetingMemory[meeting.id]?.decisions || []).map(item => (
+                                <article className="meeting-ledger-item" key={item.id}>
+                                  <div className="memory-card-top"><span className="memory-type">DECISION</span><span className={`memory-status ${item.status === 'active' ? 'is-active' : ''}`}>{item.status}</span></div>
+                                  <strong>{item.decision}</strong>
+                                  {item.rationale?.length > 0 && <p>{item.rationale.join(' · ')}</p>}
+                                  <small>Evidence · {item.source}</small>
+                                </article>
+                              ))}
+                              {(meetingMemory[meeting.id]?.actions || []).map(action => (
+                                <article className="meeting-ledger-item" key={action.id}>
+                                  <div className="memory-card-top"><span className="memory-type">ACTION</span><span className="memory-status">{action.status}</span></div>
+                                  <strong>{action.description}</strong>
+                                  <small>{action.owner ? `Owner · ${action.owner}` : 'Owner · Unassigned'}{action.due_at ? ` · Due ${formatDate(action.due_at)}` : ''}</small>
+                                </article>
+                              ))}
+                              {!meetingMemory[meeting.id]?.decisions.length && !meetingMemory[meeting.id]?.actions.length && <p className="meeting-memory-empty">No confirmed decisions or action items are recorded for this meeting yet.</p>}
+                            </div>
+                          )}
+                        </div>
+                      )}
                     </article>
                   ))
                 )}
@@ -1572,7 +1706,7 @@ function App() {
 
       <button
         className={`echo-orb ${
-          recording ? 'is-active' : ''
+          recording || voiceActive ? 'is-active' : ''
         } ${uploadComplete ? 'is-success' : ''}`}
         disabled={meetingStarting || meetingStoppingRef.current}
         onClick={() => {

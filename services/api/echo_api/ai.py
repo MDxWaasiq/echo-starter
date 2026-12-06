@@ -9,7 +9,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from .config import settings
 from .database import get_db
-from .models import Chunk, Document, KnowledgeUnit, Meeting
+from .models import ActionItem, Chunk, Decision, Document, KnowledgeUnit, Meeting
 from .answer_format import (
     UNAVAILABLE_ANSWER,
     collect_source_references,
@@ -1242,6 +1242,55 @@ Rules:
             ),
         })
 
+    # Persist only decisions whose wording is explicitly supported by this
+    # meeting transcript. Repeated live snapshots update the same record.
+    existing_decisions = (await db.execute(
+        select(Decision, KnowledgeUnit)
+        .join(KnowledgeUnit, Decision.knowledge_unit_id == KnowledgeUnit.id)
+        .where(KnowledgeUnit.source_meeting_id == meeting_id)
+    )).all()
+    existing_by_text = {
+        decision.decision_text.strip().casefold(): (decision, unit)
+        for decision, unit in existing_decisions
+    }
+    saved_decisions = False
+    for item in validated_decisions:
+        if item["status"] != "confirmed":
+            continue
+        key = item["text"].strip().casefold()
+        if key in existing_by_text:
+            decision, unit = existing_by_text[key]
+            unit.source_excerpt = item["evidence"]
+            unit.content = item["text"]
+            decision.rationale = [item["rationale"]] if item["rationale"] else []
+            saved_decisions = True
+            continue
+
+        unit = KnowledgeUnit(
+            unit_type="decision",
+            title=item["text"][:500],
+            content=item["text"],
+            status="active",
+            source_meeting_id=meeting_id,
+            source_excerpt=item["evidence"],
+            confidence=0.9,
+        )
+        db.add(unit)
+        await db.flush()
+        decision = Decision(
+            knowledge_unit_id=unit.id,
+            decision_text=item["text"],
+            rationale=[item["rationale"]] if item["rationale"] else [],
+            status="active",
+            decided_at=meeting.started_at,
+        )
+        db.add(decision)
+        existing_by_text[key] = (decision, unit)
+        saved_decisions = True
+
+    if saved_decisions:
+        await db.commit()
+
     safe_topics = [
         {
             "name": str(item.get("name") or "")[:100],
@@ -1290,6 +1339,35 @@ Rules:
             "due": str(item.get("due") or "")[:100] or None,
             "evidence": evidence[:500],
         })
+
+    existing_actions = (await db.scalars(
+        select(ActionItem).where(ActionItem.meeting_id == meeting_id)
+    )).all()
+    actions_by_text = {
+        action.description.strip().casefold(): action
+        for action in existing_actions
+    }
+    saved_actions = False
+    for item in safe_actions:
+        key = item["task"].strip().casefold()
+        action = actions_by_text.get(key)
+        if action:
+            if action.owner_name != item["owner"]:
+                action.owner_name = item["owner"]
+                saved_actions = True
+            continue
+        action = ActionItem(
+            meeting_id=meeting_id,
+            description=item["task"],
+            owner_name=item["owner"],
+            status="open",
+        )
+        db.add(action)
+        actions_by_text[key] = action
+        saved_actions = True
+
+    if saved_actions:
+        await db.commit()
 
     return {
         "meeting_id": meeting_id,

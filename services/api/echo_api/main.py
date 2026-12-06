@@ -30,7 +30,9 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from .config import settings
 from .database import SessionLocal, engine, get_db, init_db
 from .models import (
+    ActionItem,
     Chunk,
+    Decision,
     Document,
     KnowledgeUnit,
     Meeting,
@@ -598,6 +600,132 @@ async def get_meeting(
         )
 
     return meeting
+
+
+@app.get("/api/meetings/{meeting_id}/memory")
+async def get_meeting_memory(
+    meeting_id: str,
+    db: AsyncSession = Depends(get_db),
+):
+    """Return a meeting's source-linked decisions and chronological memory."""
+    meeting = await db.get(Meeting, meeting_id)
+    if meeting is None:
+        raise HTTPException(status_code=404, detail="Meeting not found")
+
+    units = list((await db.scalars(
+        select(KnowledgeUnit)
+        .where(KnowledgeUnit.source_meeting_id == meeting_id)
+        .order_by(desc(KnowledgeUnit.created_at))
+        .limit(200)
+    )).all())
+    decision_rows = (await db.execute(
+        select(Decision, KnowledgeUnit)
+        .join(KnowledgeUnit, Decision.knowledge_unit_id == KnowledgeUnit.id)
+        .where(KnowledgeUnit.source_meeting_id == meeting_id)
+        .order_by(desc(Decision.decided_at), desc(KnowledgeUnit.created_at))
+    )).all()
+    decisions = []
+    timeline = [{
+        "id": meeting.id,
+        "type": "meeting",
+        "title": meeting.title,
+        "content": meeting.summary or "Meeting transcript captured by ECHO.",
+        "status": meeting.status,
+        "event_at": meeting.started_at,
+        "ingested_at": meeting.started_at,
+        "source_type": "meeting",
+        "source_id": meeting.id,
+        "source_title": meeting.title,
+    }]
+
+    for unit in units:
+        if unit.unit_type == "decision":
+            continue
+        timeline.append({
+            "id": unit.id,
+            "type": "knowledge",
+            "title": unit.title or "Meeting memory",
+            "content": unit.content,
+            "status": unit.status,
+            "event_at": unit.valid_from or unit.created_at,
+            "ingested_at": unit.created_at,
+            "source_type": "meeting",
+            "source_id": meeting.id,
+            "source_title": meeting.title,
+        })
+
+    for decision, unit in decision_rows:
+        decisions.append({
+            "id": decision.id,
+            "decision": decision.decision_text,
+            "rationale": decision.rationale or [],
+            "alternatives": decision.alternatives or [],
+            "assumptions": decision.assumptions or [],
+            "owner": decision.owner_name,
+            "status": decision.status,
+            "decided_at": decision.decided_at,
+            "created_at": unit.created_at,
+            "source": unit.source_excerpt or unit.content,
+            "source_type": "meeting",
+            "source_id": meeting.id,
+            "source_title": meeting.title,
+            "confidence": unit.confidence,
+        })
+        timeline.append({
+            "id": decision.id,
+            "type": "decision",
+            "title": decision.decision_text,
+            "content": unit.source_excerpt or unit.content,
+            "status": decision.status,
+            "event_at": decision.decided_at or unit.created_at,
+            "ingested_at": unit.created_at,
+            "source_type": "meeting",
+            "source_id": meeting.id,
+            "source_title": meeting.title,
+        })
+
+    actions = list((await db.scalars(
+        select(ActionItem)
+        .where(ActionItem.meeting_id == meeting_id)
+        .order_by(ActionItem.due_at)
+        .limit(100)
+    )).all())
+    for action in actions:
+        timeline.append({
+            "id": action.id,
+            "type": "action",
+            "title": action.description,
+            "content": f"Owner: {action.owner_name or 'Unassigned'}",
+            "status": action.status,
+            "event_at": action.due_at,
+            "ingested_at": None,
+            "source_type": "meeting",
+            "source_id": meeting.id,
+            "source_title": meeting.title,
+        })
+
+    timeline.sort(
+        key=lambda item: item["event_at"].isoformat() if item["event_at"] else "",
+        reverse=True,
+    )
+    return {
+        "meeting": {
+            "id": meeting.id,
+            "title": meeting.title,
+            "status": meeting.status,
+            "started_at": meeting.started_at,
+            "ended_at": meeting.ended_at,
+        },
+        "decisions": decisions,
+        "actions": [{
+            "id": action.id,
+            "description": action.description,
+            "owner": action.owner_name,
+            "due_at": action.due_at,
+            "status": action.status,
+        } for action in actions],
+        "timeline": timeline,
+    }
 
 
 @app.post("/api/meetings/{meeting_id}/finish", response_model=MeetingOut)
