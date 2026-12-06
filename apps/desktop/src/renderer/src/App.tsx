@@ -184,7 +184,6 @@ function App() {
   const [searchQuery, setSearchQuery] = useState('')
   const [askAnswer, setAskAnswer] = useState('')
   const [askSources, setAskSources] = useState<AskSource[]>([])
-  const [askModel, setAskModel] = useState('')
   const [searching, setSearching] = useState(false)
 
   const [documents, setDocuments] = useState<DocumentItem[]>([])
@@ -974,7 +973,6 @@ function App() {
     setError('')
     setAskAnswer('')
     setAskSources([])
-    setAskModel('')
 
     try {
       const response = await fetch(`${API}/api/ask`, {
@@ -993,7 +991,6 @@ function App() {
 
       setAskAnswer(data.answer || 'ECHO did not return an answer.')
       setAskSources(Array.isArray(data.sources) ? data.sources : [])
-      setAskModel(data.model || '')
     } catch (e) {
       setError(
         e instanceof Error
@@ -1365,30 +1362,11 @@ function App() {
 
               {askAnswer && (
                 <section className="results-section">
-                  <h2>ECHO's answer</h2>
-
-                  <article className="result-card">
-                    <div className="result-top">
-                      <span className="result-kind">AI RESPONSE</span>
-                      {askModel && <small>{askModel}</small>}
-                    </div>
-
+                  <article className="result-card echo-compact-result">
                     <p className="echo-answer">{askAnswer}</p>
-
                     {askSources.length > 0 && (
                       <div className="answer-sources">
-                        <b>Sources used</b>
-
-                        {askSources.map((source, index) => (
-                          <div
-                            className="answer-source"
-                            key={`${source.kind}-${source.id}-${index}`}
-                          >
-                            <span className="result-kind">{source.kind}</span>
-                            <span>{source.title}</span>
-                            <small>{source.source}</small>
-                          </div>
-                        ))}
+                        <small>Source: {askSources.slice(0, 2).map(source => source.title || source.source).join(' · ')}</small>
                       </div>
                     )}
                   </article>
@@ -1663,24 +1641,14 @@ function App() {
 
       {(voiceQuestion || voiceThinking || voiceAnswer) && (
         <section className="ptt-answer-panel">
-          {voiceQuestion && (
-            <div className="ptt-question">
-              <span>YOU ASKED</span>
-              <p>{voiceQuestion}</p>
-            </div>
-          )}
           {voiceThinking ? (
-            <div className="ptt-thinking"><LoaderCircle size={14} className="spin" /> ECHO is searching your memory…</div>
+            <div className="ptt-thinking"><LoaderCircle size={14} className="spin" /> Searching…</div>
           ) : voiceAnswer ? (
             <div className="ptt-response">
-              <div className="ptt-response-heading"><BrainCircuit size={14} /> ECHO</div>
               <p>{voiceAnswer}</p>
               {voiceAnswerSources.length > 0 && (
                 <div className="ptt-sources">
-                  <span>SOURCES</span>
-                  {voiceAnswerSources.map((source, index) => (
-                    <small key={`${source.kind}-${source.id}-${index}`}>{source.title || source.source || `Source ${index + 1}`}</small>
-                  ))}
+                  <small>Source: {voiceAnswerSources.slice(0, 2).map(source => source.title || source.source).join(' · ')}</small>
                 </div>
               )}
             </div>
