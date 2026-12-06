@@ -309,6 +309,9 @@ ACCURACY:
 
     request_body = {
         "model": settings.adaption_model,
+        # Qwen's default reasoning mode can consume the entire output budget
+        # before the user-facing answer. Disable it for this short grounded QA.
+        "reasoning": {"effort": "none"},
         "instructions": instructions,
         "input": user_input,
         # The provider counts hidden reasoning against this budget. A 100-token
