@@ -100,6 +100,45 @@ type AskResponse = {
   }
 }
 
+const UNAVAILABLE_ANSWER = 'I couldn’t find a reliable answer in ECHO memory.'
+
+function safeAnswerForDisplay(input: unknown): string {
+  if (typeof input !== 'string' || !input.trim()) return UNAVAILABLE_ANSWER
+
+  let answer = input.trim().replace(/<think\b[^>]*>[\s\S]*?(?:<\/think\s*>|$)/gi, '')
+  const finalTag = answer.match(/<final_answer\b[^>]*>([\s\S]*?)<\/final_answer\s*>/i)
+    || answer.match(/<answer\b[^>]*>([\s\S]*?)<\/answer\s*>/i)
+  if (finalTag) answer = finalTag[1]
+  else if (/<(?:analysis|reasoning|chain_of_thought)\b/i.test(answer)) return UNAVAILABLE_ANSWER
+  const finalAnswer = answer.match(/^\s*(?:#{1,6}\s*)?(?:\*\*)?(?:final answer|answer)(?:\*\*)?\s*[:：-]?\s*([\s\S]*)$/im)
+  if (finalAnswer) answer = finalAnswer[1]
+
+  answer = answer
+    .split(/(?:^|\n)\s*(?:#{1,6}\s*)?(?:\*\*)?(?:thinking process|analysis(?: of (?:the )?(?:request|sources?|memory))?|reasoning|evaluation of sources|evidence evaluation|source analysis|retrieval(?: process| steps)?|chain of thought|sources?|references?)(?:\*\*)?\s*:?[ \t]*(?:\n|$)/i)[0]
+    .replace(/\[source\s+\d+\]/gi, '')
+    .replace(/\s+/g, ' ')
+    .trim()
+
+  const internalContent = /\b(?:thinking process|chain of thought|analyze the request|scan retrieved memory|evaluate sources|synthesize findings|let me analyze|my reasoning is|I (?:searched|scanned|retrieved|evaluated|compared|reviewed|analyzed|synthesized|looked up|checked|found)|(?:source|document|meeting)\s+#?\d+\s+(?:says|states|shows|indicates))\b/i.test(answer)
+    || /^\s*(?:analysis|reasoning|sources?|references?)\s*:/i.test(answer)
+  const listContent = /(?:^|\s)(?:\d+[.)]|[-*•])\s+/.test(answer)
+  const sentenceCount = (answer.match(/[.!?](?:\s|$)/g) || []).length
+  if (internalContent || listContent || answer.split(/\s+/).length > 36 || sentenceCount > 2) {
+    return UNAVAILABLE_ANSWER
+  }
+
+  return answer || UNAVAILABLE_ANSWER
+}
+
+function formatAnswerSource(source: AskSource): string {
+  const kind = source.kind === 'meeting'
+    ? 'Meeting'
+    : source.kind === 'document'
+      ? 'Document'
+      : 'ECHO memory'
+  return `${kind} · ${source.title || source.source}`
+}
+
 type DocumentItem = {
   id: string
   filename: string
@@ -574,7 +613,7 @@ function App() {
       })
       const data = await response.json() as AskResponse & { detail?: string }
       if (!response.ok) throw new Error(data.detail || 'ECHO could not answer that question.')
-      setVoiceAnswer(data.answer || 'ECHO did not return an answer.')
+      setVoiceAnswer(safeAnswerForDisplay(data.answer))
       setVoiceAnswerSources(Array.isArray(data.sources) ? data.sources : [])
       setStatus('Answer ready.')
     } catch (e) {
@@ -995,7 +1034,7 @@ function App() {
         throw new Error(data.detail || 'ECHO could not answer that question.')
       }
 
-      setAskAnswer(data.answer || 'ECHO did not return an answer.')
+      setAskAnswer(safeAnswerForDisplay(data.answer))
       setAskSources(Array.isArray(data.sources) ? data.sources : [])
     } catch (e) {
       setError(
@@ -1369,10 +1408,17 @@ function App() {
               {askAnswer && (
                 <section className="results-section">
                   <article className="result-card echo-compact-result">
+                    <span className="ptt-answer-label">ANSWER</span>
                     <p className="echo-answer">{askAnswer}</p>
                     {askSources.length > 0 && (
                       <div className="answer-sources">
-                        <small>Source: {askSources.slice(0, 2).map(source => source.title || source.source).join(' · ')}</small>
+                        <span className="ptt-answer-label">SOURCE</span>
+                        <small>{askSources.slice(0, 3).map(formatAnswerSource).join(' · ')}</small>
+                      </div>
+                    )}
+                    {askSources.length === 0 && (
+                      <div className="answer-sources">
+                        <small>No supporting source found in ECHO memory.</small>
                       </div>
                     )}
                   </article>
@@ -1509,7 +1555,7 @@ function App() {
     <main
       className={`orb-shell ${dragging ? 'is-dragging' : ''} ${
         recording ? 'has-meeting-copilot' : ''
-      } ${voiceQuestion || voiceThinking || voiceAnswer ? 'has-ptt-answer' : ''}`}
+      } ${voiceActive || voiceQuestion || voiceThinking || voiceAnswer ? 'has-ptt-answer' : ''}`}
       onDragOver={onDragOver}
       onDragLeave={onDragLeave}
       onDrop={onDrop}
@@ -1660,10 +1706,7 @@ function App() {
               <div className="ptt-sources">
                 <span>SOURCE</span>
                 <small>{voiceAnswerSources.length > 0
-                  ? voiceAnswerSources.slice(0, 2).map(source => {
-                    const kind = source.kind === 'meeting' ? 'Meeting' : source.kind === 'document' ? 'Document' : 'Memory'
-                    return `${kind} · ${source.title || source.source}`
-                  }).join(' · ')
+                  ? voiceAnswerSources.slice(0, 3).map(formatAnswerSource).join(' · ')
                   : 'No supporting source found in ECHO memory.'}</small>
               </div>
             </div>

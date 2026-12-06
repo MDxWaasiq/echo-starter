@@ -10,7 +10,8 @@
     "dev:desktop": "npm --workspace apps/desktop run dev",
     "build:desktop": "npm --workspace apps/desktop run build",
     "start:api": "uvicorn echo_api.main:app --app-dir services/api --host 127.0.0.1 --port 8000 --reload",
-    "check:api": "python -m compileall services/api/echo_api"
+    "check:api": "python -m compileall services/api/echo_api",
+    "test:api": "python -m unittest discover -s services/api/tests -v"
   },
   "allowScripts": {
     "electron@36.9.5": true,
