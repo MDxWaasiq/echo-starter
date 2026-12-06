@@ -16,21 +16,143 @@ from .answer_format import (
     compact_answer,
     is_unavailable_answer,
 )
-from .retrieval_utils import (
-    diversify_memories,
-    expand_query_terms,
-    expanded_relevance_score,
-    extract_relevant_excerpt,
-    query_terms,
-    relevance_score,
-)
 
 router = APIRouter()
 
 ADAPTION_URL = "https://api.prod.adaptionlabs.ai/api/v1/responses"
 
+STOP_WORDS = {
+    "the", "and", "for", "that", "this", "with", "from",
+    "what", "when", "where", "which", "who", "why", "how",
+    "was", "were", "are", "is", "does", "did", "do", "can",
+    "could", "would", "should", "our", "their", "there",
+    "about", "have", "has", "had", "into", "your", "you",
+    "we", "they", "them", "then", "than", "but", "not",
+    "its", "it's", "a", "an", "to", "of", "in", "on",
+    "at", "as", "be", "by", "or", "if", "it", "i",
+    "me", "my", "he", "she", "his", "her", "them",
+    "will", "shall", "may", "might", "also", "please",
+    "tell", "show", "give", "find", "explain",
+    "hello", "hi", "hey", "good", "morning", "evening", "afternoon",
+    "yeah", "yep", "okay", "ok", "right", "actually", "basically",
+    "so", "well", "guys", "guys", "company", "meeting", "number",
+    "earlier", "today", "till", "thing", "things", "something",
+}
+
+
 class AskRequest(BaseModel):
     question: str = Field(min_length=2, max_length=1500)
+
+
+def query_terms(question: str) -> list[str]:
+    """Extract useful search terms from the user's question."""
+
+    words = re.findall(r"[a-zA-Z0-9_+-]{2,}", question.lower())
+
+    terms = [
+        word for word in words
+        if word not in STOP_WORDS
+    ]
+
+    return list(dict.fromkeys(terms))[:10]
+
+
+def relevance_score(
+    text: str,
+    terms: list[str],
+    phrase: str = "",
+    title: str = "",
+) -> int:
+    """
+    Rank a memory using:
+    - Number of matching terms
+    - Frequency of matching terms
+    - Exact phrase matches
+    - Matching words in the source title
+    """
+
+    lowered = text.lower()
+    lowered_title = title.lower()
+
+    matched_terms = 0
+    frequency_score = 0
+    title_score = 0
+
+    for term in terms:
+        count = lowered.count(term)
+
+        if count > 0:
+            matched_terms += 1
+            frequency_score += min(count, 5) * 2
+
+        if term in lowered_title:
+            title_score += 8
+
+    coverage_score = matched_terms * 10
+
+    phrase_score = 0
+    if phrase and len(phrase) >= 5 and phrase in lowered:
+        phrase_score = 25
+
+    return (
+        coverage_score
+        + frequency_score
+        + title_score
+        + phrase_score
+    )
+
+
+def extract_relevant_excerpt(
+    text: str,
+    terms: list[str],
+    max_length: int = 2200,
+) -> str:
+    """
+    Extract a useful section from a long transcript or document chunk.
+
+    For short content, return the complete content.
+    For long content, return the section around the first relevant match.
+    """
+
+    if len(text) <= max_length:
+        return text
+
+    lowered = text.lower()
+
+    positions = []
+
+    for term in terms:
+        position = lowered.find(term)
+
+        if position >= 0:
+            positions.append(position)
+
+    if not positions:
+        return text[:max_length]
+
+    # Start around the earliest relevant match.
+    first_match = min(positions)
+
+    start = max(0, first_match - 500)
+    end = min(len(text), start + max_length)
+
+    # If possible, avoid cutting a sentence at the beginning.
+    if start > 0:
+        newline_position = text.find("\n", start, min(start + 150, len(text)))
+
+        if newline_position >= 0:
+            start = newline_position + 1
+            end = min(len(text), start + max_length)
+
+    excerpt = text[start:end].strip()
+
+    if start > 0:
+        excerpt = "... " + excerpt
+
+    if end < len(text):
+        excerpt += " ..."
+
+    return excerpt
 
 
 async def retrieve_memories(
@@ -51,16 +173,15 @@ async def retrieve_memories(
         return []
 
     phrase = " ".join(terms[:5])
-    search_terms = expand_query_terms(terms)
 
     chunk_conditions = [
         Chunk.content.ilike(f"%{term}%")
-        for term in search_terms
+        for term in terms
     ]
 
     document_conditions = [
         Document.filename.ilike(f"%{term}%")
-        for term in search_terms
+        for term in terms
     ]
 
     chunk_rows = (
@@ -73,7 +194,7 @@ async def retrieve_memories(
                     *document_conditions,
                 )
             )
-            .limit(200)
+            .limit(40)
         )
     ).all()
 
@@ -84,7 +205,7 @@ async def retrieve_memories(
         content = chunk.content or ""
         title = document.filename or "Untitled document"
 
-        score = expanded_relevance_score(
+        score = relevance_score(
             content,
             terms,
             phrase,
@@ -94,7 +215,7 @@ async def retrieve_memories(
         if score <= 0:
             continue
 
-        excerpt = extract_relevant_excerpt(content, search_terms)
+        excerpt = extract_relevant_excerpt(content, terms)
 
         memories.append({
             "kind": "document",
@@ -108,12 +229,12 @@ async def retrieve_memories(
     # Search meeting transcripts.
     meeting_conditions = [
         Meeting.transcript_text.ilike(f"%{term}%")
-        for term in search_terms
+        for term in terms
     ]
 
     meeting_title_conditions = [
         Meeting.title.ilike(f"%{term}%")
-        for term in search_terms
+        for term in terms
     ]
 
     meeting_rows = (
@@ -126,7 +247,7 @@ async def retrieve_memories(
                 )
             )
             .order_by(desc(Meeting.started_at))
-            .limit(100)
+            .limit(15)
         )
     ).all()
 
@@ -134,7 +255,7 @@ async def retrieve_memories(
         transcript = meeting.transcript_text or ""
         title = meeting.title or "Untitled meeting"
 
-        score = expanded_relevance_score(
+        score = relevance_score(
             transcript,
             terms,
             phrase,
@@ -144,7 +265,7 @@ async def retrieve_memories(
         if score <= 0:
             continue
 
-        excerpt = extract_relevant_excerpt(transcript, search_terms)
+        excerpt = extract_relevant_excerpt(transcript, terms)
 
         memories.append({
             "kind": "meeting",
@@ -158,12 +279,12 @@ async def retrieve_memories(
     # Search active knowledge units.
     knowledge_conditions = [
         KnowledgeUnit.content.ilike(f"%{term}%")
-        for term in search_terms
+        for term in terms
     ]
 
     knowledge_title_conditions = [
         KnowledgeUnit.title.ilike(f"%{term}%")
-        for term in search_terms
+        for term in terms
     ]
 
     knowledge_rows = (
@@ -177,7 +298,7 @@ async def retrieve_memories(
                 ),
             )
             .order_by(desc(KnowledgeUnit.created_at))
-            .limit(100)
+            .limit(20)
         )
     ).all()
 
@@ -186,24 +307,21 @@ async def retrieve_memories(
         title = unit.title or unit.unit_type or "Untitled memory"
         kind = "knowledge"
         source = f"Knowledge: {title}"
-        source_id = unit.id
 
         if unit.source_document_id:
             document = await db.get(Document, unit.source_document_id)
             if document:
                 title = document.filename or title
                 kind = "document"
-                source_id = document.id
                 source = f"Document: {title}"
         elif unit.source_meeting_id:
             meeting = await db.get(Meeting, unit.source_meeting_id)
             if meeting:
                 title = meeting.title or title
                 kind = "meeting"
-                source_id = meeting.id
                 source = f"Meeting: {title}"
 
-        score = expanded_relevance_score(
+        score = relevance_score(
             content,
             terms,
             phrase,
@@ -213,11 +331,11 @@ async def retrieve_memories(
         if score <= 0:
             continue
 
-        excerpt = extract_relevant_excerpt(content, search_terms)
+        excerpt = extract_relevant_excerpt(content, terms)
 
         memories.append({
             "kind": kind,
-            "id": source_id,
+            "id": unit.id,
             "title": title,
             "content": excerpt,
             "source": source,
@@ -230,7 +348,27 @@ async def retrieve_memories(
         reverse=True,
     )
 
-    return diversify_memories(memories, limit)
+    # Remove duplicate memories.
+    unique = []
+    seen = set()
+
+    for item in memories:
+        fingerprint = (
+            item["kind"],
+            item["id"],
+            item["content"][:200],
+        )
+
+        if fingerprint in seen:
+            continue
+
+        seen.add(fingerprint)
+        unique.append(item)
+
+        if len(unique) >= limit:
+            break
+
+    return unique
 
 
 def build_context(memories: list[dict]) -> str:
