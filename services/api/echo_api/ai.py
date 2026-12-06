@@ -311,7 +311,9 @@ ACCURACY:
         "model": settings.adaption_model,
         "instructions": instructions,
         "input": user_input,
-        "max_output_tokens": 100,
+        # The provider counts hidden reasoning against this budget. A 100-token
+        # cap frequently truncates before it emits the short visible answer.
+        "max_output_tokens": 500,
         "temperature": 0.2,
         "store": False,
         "agentic_memory": False,
@@ -365,7 +367,7 @@ If the evidence is insufficient, return one short uncertainty sentence.
         retry_text, result = await _call_adaption(
             retry_instructions,
             user_input,
-            max_output_tokens=100,
+            max_output_tokens=500,
         )
         answer = compact_answer(retry_text) or UNAVAILABLE_ANSWER
 

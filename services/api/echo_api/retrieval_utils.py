@@ -131,10 +131,12 @@ def extract_relevant_excerpt(
 
 
 def diversify_memories(memories: list[dict], limit: int) -> list[dict]:
-    """Merge multiple chunks from one source so top-k stays source-diverse."""
+    """Merge duplicate source records so top-k stays source-diverse."""
     unique_by_source = {}
     for item in memories:
-        fingerprint = (item["kind"], item["id"])
+        # Old imports can create several records with the same visible source
+        # title. Keep the strongest one and merge its useful excerpt.
+        fingerprint = (item["kind"], item["title"].strip().casefold())
         existing = unique_by_source.get(fingerprint)
         if existing is not None:
             if item["content"][:200] not in existing["content"]:
