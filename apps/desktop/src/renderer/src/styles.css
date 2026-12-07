@@ -1801,7 +1801,24 @@ body:has(.orb-shell.has-meeting-copilot),
 .meeting-memory-event strong { display: block; margin-top: 4px; color: #2e4358; font-size: 11px; line-height: 1.45; }
 .meeting-memory-event p { margin: 4px 0 0; color: #6d7f90; font-size: 10px; line-height: 1.5; overflow-wrap: anywhere; }
 .meeting-memory-empty { display: flex; align-items: center; gap: 8px; margin: 0; padding: 14px 4px; color: #8191a0; font-size: 10px; }
+.ledger-actions { display: flex; align-items: center; gap: 9px; flex-wrap: wrap; justify-content: flex-end; }
+.ledger-scan-progress,
+.ledger-scan-message {
+  margin: 0 0 16px;
+  padding: 13px 15px;
+  border: 1px solid #d8e5ef;
+  border-radius: 11px;
+  background: #f8fbfd;
+  color: #47647e;
+  font-size: 11px;
+}
+.ledger-scan-progress > div { display: flex; align-items: center; gap: 8px; }
+.ledger-scan-progress > div b { margin-left: auto; color: #285e8a; }
+.ledger-scan-progress progress { display: block; width: 100%; height: 6px; margin: 10px 0 7px; accent-color: #3979aa; }
+.ledger-scan-progress small { color: #7b8d9e; font-size: 10px; line-height: 1.5; }
+.ledger-scan-message { line-height: 1.5; }
 @media (max-width: 640px) {
   .meeting-memory-panel { width: 100%; margin-left: 0; }
   .meeting-memory-tabs button { flex: 1; justify-content: center; }
+  .ledger-actions { width: 100%; justify-content: flex-start; }
 }

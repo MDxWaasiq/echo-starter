@@ -264,6 +264,8 @@ function App() {
   const [activePage, setActivePage] = useState<'overview' | 'documents' | 'ledger' | 'timeline'>('overview')
   const [ledger, setLedger] = useState<LedgerDecision[]>([])
   const [ledgerLoading, setLedgerLoading] = useState(false)
+  const [ledgerScan, setLedgerScan] = useState<{ done: number; total: number; failed: number } | null>(null)
+  const [ledgerScanMessage, setLedgerScanMessage] = useState('')
   const [timeline, setTimeline] = useState<TimelineEvent[]>([])
   const [timelineLoading, setTimelineLoading] = useState(false)
   const [timelineFilter, setTimelineFilter] = useState('all')
@@ -960,6 +962,64 @@ function App() {
     }
   }
 
+  async function analyzeSavedMeetings() {
+    if (ledgerScan) return
+    const candidates = meetings.filter(
+      meeting => meeting.status !== 'recording' && (meeting.transcript_text?.trim().length || 0) > 20
+    )
+    if (!candidates.length) {
+      setLedgerScanMessage('There are no completed meetings with enough saved transcript to analyze yet.')
+      return
+    }
+
+    const accepted = window.confirm(
+      `Analyze ${candidates.length} saved meeting transcripts for confirmed decisions and action items? This uses ECHO’s AI provider and may use AI credits.`
+    )
+    if (!accepted) return
+
+    setLedgerScanMessage('')
+    setLedgerScan({ done: 0, total: candidates.length, failed: 0 })
+    let failed = 0
+    for (let index = 0; index < candidates.length; index += 1) {
+      const meeting = candidates[index]
+      try {
+        const existingResponse = await fetch(`${API}/api/meetings/${meeting.id}/memory`)
+        const existing = await existingResponse.json() as MeetingMemoryData & { detail?: string }
+        if (!existingResponse.ok) throw new Error(existing.detail || 'Could not read meeting memory.')
+
+        if (!existing.decisions.length && !existing.actions.length) {
+          const response = await fetch(`${API}/api/meetings/${meeting.id}/insights`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ transcript_text: meeting.transcript_text.slice(-18000) }),
+          })
+          const result = await response.json() as { detail?: string }
+          if (!response.ok) throw new Error(result.detail || 'Meeting analysis failed.')
+
+          const memoryResponse = await fetch(`${API}/api/meetings/${meeting.id}/memory`)
+          const memory = await memoryResponse.json() as MeetingMemoryData
+          if (memoryResponse.ok) {
+            setMeetingMemory(current => ({ ...current, [meeting.id]: memory }))
+          }
+        } else {
+          setMeetingMemory(current => ({ ...current, [meeting.id]: existing }))
+        }
+      } catch (scanError) {
+        failed += 1
+        console.warn('[ECHO] Saved meeting analysis failed:', scanError)
+      }
+      setLedgerScan({ done: index + 1, total: candidates.length, failed })
+    }
+
+    await Promise.all([loadLedger(), loadTimeline()])
+    setLedgerScan(null)
+    setLedgerScanMessage(
+      failed
+        ? `Finished checking ${candidates.length} meetings; ${failed} could not be analyzed. Refresh and try those again.`
+        : `Finished checking ${candidates.length} meetings. The ledger now shows confirmed decisions; meetings with no confirmed decision remain out of the ledger.`
+    )
+  }
+
   async function loadTimeline() {
     setTimelineLoading(true)
     setError('')
@@ -1224,19 +1284,33 @@ function App() {
                 <div>
                   <div className="eyebrow">ORGANIZATIONAL DECISIONS</div>
                   <h1>Decision Ledger</h1>
-                  <p>Confirmed decisions, their rationale, status, and original evidence.</p>
+                  <p>Confirmed decisions, owners, status, and transcript evidence—linked back to the meeting.</p>
                 </div>
-                <button className="button button-secondary" onClick={() => void loadLedger()} disabled={ledgerLoading}>
-                  <RefreshCw size={15} className={ledgerLoading ? 'spin' : ''} /> Refresh
-                </button>
+                <div className="ledger-actions">
+                  <button className="button button-secondary" onClick={() => void loadLedger()} disabled={ledgerLoading || Boolean(ledgerScan)}>
+                    <RefreshCw size={15} className={ledgerLoading ? 'spin' : ''} /> Refresh
+                  </button>
+                  <button className="button button-primary" onClick={() => void analyzeSavedMeetings()} disabled={Boolean(ledgerScan)}>
+                    {ledgerScan ? <LoaderCircle size={15} className="spin" /> : <History size={15} />}
+                    {ledgerScan ? `Checking ${ledgerScan.done}/${ledgerScan.total}` : 'Analyze saved meetings'}
+                  </button>
+                </div>
               </header>
+              {ledgerScan && (
+                <div className="ledger-scan-progress" role="status" aria-live="polite">
+                  <div><LoaderCircle size={16} className="spin" /><span>Reviewing saved meeting transcripts</span><b>{ledgerScan.done}/{ledgerScan.total}</b></div>
+                  <progress max={ledgerScan.total} value={ledgerScan.done} />
+                  <small>Only transcript-supported decisions and action items are saved. {ledgerScan.failed ? `${ledgerScan.failed} meeting(s) failed so far.` : ''}</small>
+                </div>
+              )}
+              {ledgerScanMessage && !ledgerScan && <div className="ledger-scan-message" role="status">{ledgerScanMessage}</div>}
               <div className="ledger-summary">
                 <div><small>Recorded decisions</small><b>{ledger.length}</b></div>
                 <div><small>Active</small><b>{ledger.filter(item => item.status === 'active').length}</b></div>
                 <div><small>Superseded / other</small><b>{ledger.filter(item => item.status !== 'active').length}</b></div>
               </div>
               {ledgerLoading ? <div className="empty-state"><LoaderCircle size={24} className="spin" /><b>Loading decisions...</b></div> : ledger.length === 0 ? (
-                <div className="empty-state"><History size={28} /><b>No decision records found</b><span>When ECHO has stored decisions from meetings or documents, they will appear here with their evidence.</span></div>
+                <div className="empty-state"><History size={28} /><b>No confirmed decisions yet</b><span>Use “Analyze saved meetings” above to check completed transcripts. ECHO adds only decisions supported by the transcript.</span></div>
               ) : <div className="memory-list">{ledger.map(item => (
                 <article className="memory-card" key={item.id}>
                   <div className="memory-card-top"><span className="memory-type">DECISION</span><span className={`memory-status ${item.status === 'active' ? 'is-active' : ''}`}>{item.status}</span></div>
@@ -1256,7 +1330,7 @@ function App() {
                 <div>
                   <div className="eyebrow">HOW ORGANIZATIONAL MEMORY EVOLVES</div>
                   <h1>Memory Timeline</h1>
-                  <p>Trace meetings, documents, and knowledge units in chronological order.</p>
+                  <p>See when ECHO saved meetings, documents, decisions, and actions, then follow each entry back to its source.</p>
                 </div>
                 <button className="button button-secondary" onClick={() => void loadTimeline()} disabled={timelineLoading}>
                   <RefreshCw size={15} className={timelineLoading ? 'spin' : ''} /> Refresh
