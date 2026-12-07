@@ -1778,6 +1778,11 @@ body:has(.orb-shell.has-meeting-copilot),
   background: #eaf4fb;
   color: #285e8a;
 }
+.meeting-memory-tabs button.meeting-memory-refresh {
+  margin-left: auto;
+  padding: 7px;
+}
+.meeting-memory-tabs button:disabled { cursor: wait; opacity: .55; }
 .meeting-ledger-items,
 .meeting-memory-events { display: grid; gap: 9px; padding-top: 11px; }
 .meeting-ledger-item {

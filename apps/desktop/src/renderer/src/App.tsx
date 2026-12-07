@@ -975,14 +975,14 @@ function App() {
     }
   }
 
-  async function toggleMeetingMemory(meetingId: string) {
-    if (expandedMeetingId === meetingId) {
+  async function toggleMeetingMemory(meetingId: string, forceRefresh = false) {
+    if (expandedMeetingId === meetingId && !forceRefresh) {
       setExpandedMeetingId(null)
       return
     }
     setExpandedMeetingId(meetingId)
     setMeetingMemoryTab(current => ({ ...current, [meetingId]: current[meetingId] || 'ledger' }))
-    if (meetingMemory[meetingId]) return
+    if (meetingMemory[meetingId] && !forceRefresh) return
 
     setMeetingMemoryLoadingId(meetingId)
     try {
@@ -1265,7 +1265,7 @@ function App() {
               <div className="timeline-toolbar">
                 <span>{timeline.length} memory events</span>
                 <select value={timelineFilter} onChange={e => setTimelineFilter(e.target.value)} aria-label="Filter timeline">
-                  <option value="all">All events</option><option value="decision">Decisions</option><option value="meeting">Meetings</option><option value="document">Documents</option><option value="knowledge">Knowledge</option>
+                  <option value="all">All events</option><option value="decision">Decisions</option><option value="action">Action items</option><option value="meeting">Meetings</option><option value="document">Documents</option><option value="knowledge">Knowledge</option>
                 </select>
               </div>
               {timelineLoading ? <div className="empty-state"><LoaderCircle size={24} className="spin"/><b>Loading memory timeline...</b></div> : timeline.filter(event => timelineFilter === 'all' || event.type === timelineFilter).length === 0 ? (
@@ -1612,6 +1612,13 @@ function App() {
                               role="tab"
                               aria-selected={meetingMemoryTab[meeting.id] === 'timeline'}
                             ><Activity size={14} /> Memory timeline</button>
+                            <button
+                              className="meeting-memory-refresh"
+                              onClick={() => void toggleMeetingMemory(meeting.id, true)}
+                              disabled={meetingMemoryLoadingId === meeting.id}
+                              title="Refresh this meeting’s ledger and timeline"
+                              aria-label="Refresh meeting memory"
+                            ><RefreshCw size={14} className={meetingMemoryLoadingId === meeting.id ? 'spin' : ''} /></button>
                           </div>
 
                           {meetingMemoryLoadingId === meeting.id ? (

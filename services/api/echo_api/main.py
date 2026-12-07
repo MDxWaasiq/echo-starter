@@ -21,6 +21,7 @@ from fastapi import (
     WebSocket,
     WebSocketDisconnect,
     Depends,
+    Query,
 )
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, ConfigDict, Field
@@ -36,6 +37,7 @@ from .models import (
     Document,
     KnowledgeUnit,
     Meeting,
+    Relationship,
     TranscriptSegment,
 )
 
@@ -584,6 +586,260 @@ async def list_meetings(db: AsyncSession = Depends(get_db)):
     )
 
     return list(result.all())
+
+
+@app.get("/api/decisions")
+async def list_decisions(
+    limit: int = Query(default=200, ge=1, le=500),
+    db: AsyncSession = Depends(get_db),
+):
+    """Return the source-backed organizational decision ledger."""
+    rows = (await db.execute(
+        select(Decision, KnowledgeUnit)
+        .join(KnowledgeUnit, Decision.knowledge_unit_id == KnowledgeUnit.id)
+        .order_by(desc(Decision.decided_at), desc(KnowledgeUnit.created_at))
+        .limit(limit)
+    )).all()
+    if not rows:
+        return []
+
+    units = {unit.id: unit for _, unit in rows}
+    unit_ids = list(units)
+    relationships = (await db.scalars(
+        select(Relationship).where(
+            Relationship.from_unit_id.in_(unit_ids)
+            | Relationship.to_unit_id.in_(unit_ids)
+        )
+    )).all()
+    related_ids = {
+        relation.to_unit_id if relation.from_unit_id in units else relation.from_unit_id
+        for relation in relationships
+    }
+    related_units = {}
+    if related_ids:
+        related_units = {
+            unit.id: unit for unit in (await db.scalars(
+                select(KnowledgeUnit).where(KnowledgeUnit.id.in_(related_ids))
+            )).all()
+        }
+
+    meeting_ids = {unit.source_meeting_id for unit in units.values() if unit.source_meeting_id}
+    document_ids = {unit.source_document_id for unit in units.values() if unit.source_document_id}
+    meetings = {}
+    documents = {}
+    if meeting_ids:
+        meetings = {
+            meeting.id: meeting for meeting in (await db.scalars(
+                select(Meeting).where(Meeting.id.in_(meeting_ids))
+            )).all()
+        }
+    if document_ids:
+        documents = {
+            document.id: document for document in (await db.scalars(
+                select(Document).where(Document.id.in_(document_ids))
+            )).all()
+        }
+
+    decision_by_unit = {decision.knowledge_unit_id: decision for decision, _ in rows}
+    relation_by_unit: dict[str, list[dict]] = {}
+    for relation in relationships:
+        if relation.from_unit_id in units:
+            owner_id, related_id = relation.from_unit_id, relation.to_unit_id
+        else:
+            owner_id, related_id = relation.to_unit_id, relation.from_unit_id
+        related_decision = decision_by_unit.get(related_id)
+        related_unit = related_units.get(related_id)
+        relation_by_unit.setdefault(owner_id, []).append({
+            "relation": relation.relation_type,
+            "related_decision": (
+                related_decision.decision_text if related_decision
+                else (related_unit.title or related_unit.content[:240] if related_unit else "Related memory")
+            ),
+            "explanation": relation.explanation,
+        })
+
+    result = []
+    for decision, unit in rows:
+        if unit.source_meeting_id and unit.source_meeting_id in meetings:
+            source_type = "meeting"
+            source_id = unit.source_meeting_id
+            source_title = meetings[source_id].title or "Untitled meeting"
+        elif unit.source_document_id and unit.source_document_id in documents:
+            source_type = "document"
+            source_id = unit.source_document_id
+            source_title = documents[source_id].filename
+        else:
+            source_type = "memory"
+            source_id = unit.id
+            source_title = unit.title or "ECHO memory"
+
+        result.append({
+            "id": decision.id,
+            "decision": decision.decision_text,
+            "rationale": decision.rationale or [],
+            "alternatives": decision.alternatives or [],
+            "assumptions": decision.assumptions or [],
+            "owner": decision.owner_name,
+            "status": decision.status,
+            "decided_at": decision.decided_at,
+            "created_at": unit.created_at,
+            "source": unit.source_excerpt or unit.content,
+            "source_type": source_type,
+            "source_id": source_id,
+            "source_title": source_title,
+            "confidence": unit.confidence,
+            "relationships": relation_by_unit.get(unit.id, []),
+        })
+    return result
+
+
+@app.get("/api/memory/timeline")
+async def get_memory_timeline(
+    limit: int = Query(default=150, ge=1, le=500),
+    db: AsyncSession = Depends(get_db),
+):
+    """Return a chronological, source-linked view of meetings and memory."""
+    meetings = list((await db.scalars(
+        select(Meeting).order_by(desc(Meeting.started_at)).limit(limit)
+    )).all())
+    documents = list((await db.scalars(
+        select(Document).order_by(desc(Document.created_at)).limit(limit)
+    )).all())
+    units = list((await db.scalars(
+        select(KnowledgeUnit).order_by(desc(KnowledgeUnit.created_at)).limit(limit * 2)
+    )).all())
+    decision_rows = (await db.execute(
+        select(Decision, KnowledgeUnit)
+        .join(KnowledgeUnit, Decision.knowledge_unit_id == KnowledgeUnit.id)
+        .order_by(desc(Decision.decided_at), desc(KnowledgeUnit.created_at))
+        .limit(limit)
+    )).all()
+
+    meeting_ids = {meeting.id for meeting in meetings}
+    document_ids = {document.id for document in documents}
+    source_meeting_ids = {unit.source_meeting_id for unit in units if unit.source_meeting_id}
+    source_document_ids = {unit.source_document_id for unit in units if unit.source_document_id}
+    source_meeting_ids.update(unit.source_meeting_id for _, unit in decision_rows if unit.source_meeting_id)
+    source_document_ids.update(unit.source_document_id for _, unit in decision_rows if unit.source_document_id)
+    all_meeting_ids = meeting_ids | source_meeting_ids
+    meeting_map = {meeting.id: meeting for meeting in meetings}
+    document_map = {document.id: document for document in documents}
+    if source_meeting_ids - meeting_map.keys():
+        meeting_map.update({
+            meeting.id: meeting for meeting in (await db.scalars(
+                select(Meeting).where(Meeting.id.in_(source_meeting_ids - meeting_map.keys()))
+            )).all()
+        })
+    if source_document_ids - document_map.keys():
+        document_map.update({
+            document.id: document for document in (await db.scalars(
+                select(Document).where(Document.id.in_(source_document_ids - document_map.keys()))
+            )).all()
+        })
+
+    events: list[dict] = []
+    for meeting in meetings:
+        events.append({
+            "id": meeting.id,
+            "type": "meeting",
+            "title": meeting.title or "Untitled meeting",
+            "content": meeting.summary or (meeting.transcript_text or "Meeting captured by ECHO.")[:700],
+            "status": meeting.status,
+            "event_at": meeting.started_at,
+            "ingested_at": meeting.started_at,
+            "source_type": "meeting",
+            "source_id": meeting.id,
+            "source_title": meeting.title or "Untitled meeting",
+            "confidence": None,
+        })
+    for document in documents:
+        events.append({
+            "id": document.id,
+            "type": "document",
+            "title": document.filename,
+            "content": (document.extracted_text or "Document indexed by ECHO.")[:700],
+            "status": document.status,
+            "event_at": document.created_at,
+            "ingested_at": document.created_at,
+            "source_type": "document",
+            "source_id": document.id,
+            "source_title": document.filename,
+            "confidence": None,
+        })
+
+    for unit in units:
+        # Decision units are represented by the richer decision record below.
+        if unit.unit_type == "decision":
+            continue
+        meeting = meeting_map.get(unit.source_meeting_id)
+        document = document_map.get(unit.source_document_id)
+        source_type = "meeting" if meeting else "document" if document else "memory"
+        source_id = meeting.id if meeting else document.id if document else unit.id
+        source_title = meeting.title if meeting else document.filename if document else unit.title or "ECHO memory"
+        events.append({
+            "id": unit.id,
+            "type": "knowledge",
+            "title": unit.title or unit.unit_type.replace("_", " ").title(),
+            "content": (unit.source_excerpt or unit.content)[:700],
+            "status": unit.status,
+            "event_at": unit.valid_from or unit.created_at,
+            "ingested_at": unit.created_at,
+            "source_type": source_type,
+            "source_id": source_id,
+            "source_title": source_title or "Untitled source",
+            "confidence": unit.confidence,
+        })
+    for decision, unit in decision_rows:
+        meeting = meeting_map.get(unit.source_meeting_id)
+        document = document_map.get(unit.source_document_id)
+        source_type = "meeting" if meeting else "document" if document else "memory"
+        source_id = meeting.id if meeting else document.id if document else unit.id
+        source_title = meeting.title if meeting else document.filename if document else unit.title or "ECHO memory"
+        events.append({
+            "id": decision.id,
+            "type": "decision",
+            "title": decision.decision_text,
+            "content": (unit.source_excerpt or unit.content)[:700],
+            "status": decision.status,
+            "event_at": decision.decided_at or unit.created_at,
+            "ingested_at": unit.created_at,
+            "source_type": source_type,
+            "source_id": source_id,
+            "source_title": source_title or "Untitled source",
+            "confidence": unit.confidence,
+        })
+
+    action_query = select(ActionItem)
+    if all_meeting_ids:
+        linked_unit_ids = {unit.id for unit in units if unit.source_meeting_id in all_meeting_ids}
+        action_conditions = [ActionItem.meeting_id.in_(all_meeting_ids)]
+        if linked_unit_ids:
+            action_conditions.append(ActionItem.knowledge_unit_id.in_(linked_unit_ids))
+        action_query = action_query.where(action_conditions[0] | action_conditions[-1])
+    else:
+        action_query = action_query.where(ActionItem.meeting_id.is_not(None))
+    action_query = action_query.order_by(ActionItem.due_at).limit(limit)
+    actions = (await db.scalars(action_query)).all()
+    for action in actions:
+        meeting = meeting_map.get(action.meeting_id)
+        unit = next((item for item in units if item.id == action.knowledge_unit_id), None)
+        meeting = meeting or (meeting_map.get(unit.source_meeting_id) if unit and unit.source_meeting_id else None)
+        events.append({
+            "id": action.id,
+            "type": "action",
+            "title": action.description,
+            "content": f"Owner: {action.owner_name or 'Unassigned'}",
+            "status": action.status,
+            "event_at": action.due_at,
+            "ingested_at": None,
+            "source_type": "meeting" if meeting else "memory",
+            "source_id": meeting.id if meeting else action.knowledge_unit_id,
+            "source_title": meeting.title if meeting else "Meeting action item",
+            "confidence": None,
+        })
+
+    events.sort(key=lambda event: event["event_at"].isoformat() if event["event_at"] else "", reverse=True)
+    return events[:limit]
 
 
 @app.get("/api/meetings/{meeting_id}", response_model=MeetingOut)
