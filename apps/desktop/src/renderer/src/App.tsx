@@ -1284,7 +1284,7 @@ function App() {
                 <div>
                   <div className="eyebrow">ORGANIZATIONAL DECISIONS</div>
                   <h1>Decision Ledger</h1>
-                  <p>Confirmed decisions, owners, status, and transcript evidence—linked back to the meeting.</p>
+                  <p>Confirmed decisions and stated plans, with owners and transcript evidence linked to each meeting.</p>
                 </div>
                 <div className="ledger-actions">
                   <button className="button button-secondary" onClick={() => void loadLedger()} disabled={ledgerLoading || Boolean(ledgerScan)}>
@@ -1305,15 +1305,15 @@ function App() {
               )}
               {ledgerScanMessage && !ledgerScan && <div className="ledger-scan-message" role="status">{ledgerScanMessage}</div>}
               <div className="ledger-summary">
-                <div><small>Recorded decisions</small><b>{ledger.length}</b></div>
-                <div><small>Active</small><b>{ledger.filter(item => item.status === 'active').length}</b></div>
-                <div><small>Superseded / other</small><b>{ledger.filter(item => item.status !== 'active').length}</b></div>
+                <div><small>Ledger items</small><b>{ledger.length}</b></div>
+                <div><small>Confirmed</small><b>{ledger.filter(item => item.status === 'active').length}</b></div>
+                <div><small>Planned</small><b>{ledger.filter(item => item.status === 'planned').length}</b></div>
               </div>
               {ledgerLoading ? <div className="empty-state"><LoaderCircle size={24} className="spin" /><b>Loading decisions...</b></div> : ledger.length === 0 ? (
-                <div className="empty-state"><History size={28} /><b>No confirmed decisions yet</b><span>Use “Analyze saved meetings” above to check completed transcripts. ECHO adds only decisions supported by the transcript.</span></div>
+                <div className="empty-state"><History size={28} /><b>No decisions or plans saved yet</b><span>Use “Analyze saved meetings” above to check completed transcripts. ECHO records explicit plans separately from confirmed decisions.</span></div>
               ) : <div className="memory-list">{ledger.map(item => (
                 <article className="memory-card" key={item.id}>
-                  <div className="memory-card-top"><span className="memory-type">DECISION</span><span className={`memory-status ${item.status === 'active' ? 'is-active' : ''}`}>{item.status}</span></div>
+                  <div className="memory-card-top"><span className="memory-type">{item.status === 'planned' ? 'PLAN' : 'DECISION'}</span><span className={`memory-status ${item.status === 'active' ? 'is-active' : item.status === 'planned' ? 'is-planned' : ''}`}>{item.status === 'active' ? 'confirmed' : item.status}</span></div>
                   <h2>{item.decision}</h2>
                   <div className="memory-meta"><span>{formatDate(item.decided_at || item.created_at)}</span>{item.owner && <span>Owner: {item.owner}</span>}{item.confidence !== null && <span>Confidence: {Math.round(item.confidence * 100)}%</span>}</div>
                   {item.rationale?.length > 0 && <div className="memory-detail"><b>Rationale</b><ul>{item.rationale.map((x,i)=><li key={i}>{x}</li>)}</ul></div>}
@@ -1711,7 +1711,7 @@ function App() {
                             <div className="meeting-ledger-items">
                               {(meetingMemory[meeting.id]?.decisions || []).map(item => (
                                 <article className="meeting-ledger-item" key={item.id}>
-                                  <div className="memory-card-top"><span className="memory-type">DECISION</span><span className={`memory-status ${item.status === 'active' ? 'is-active' : ''}`}>{item.status}</span></div>
+                                  <div className="memory-card-top"><span className="memory-type">{item.status === 'planned' ? 'PLAN' : 'DECISION'}</span><span className={`memory-status ${item.status === 'active' ? 'is-active' : item.status === 'planned' ? 'is-planned' : ''}`}>{item.status === 'active' ? 'confirmed' : item.status}</span></div>
                                   <strong>{item.decision}</strong>
                                   {item.rationale?.length > 0 && <p>{item.rationale.join(' · ')}</p>}
                                   <small>Evidence · {item.source}</small>
@@ -1724,7 +1724,7 @@ function App() {
                                   <small>{action.owner ? `Owner · ${action.owner}` : 'Owner · Unassigned'}{action.due_at ? ` · Due ${formatDate(action.due_at)}` : ''}</small>
                                 </article>
                               ))}
-                              {!meetingMemory[meeting.id]?.decisions.length && !meetingMemory[meeting.id]?.actions.length && <p className="meeting-memory-empty">No confirmed decisions or action items are recorded for this meeting yet.</p>}
+                              {!meetingMemory[meeting.id]?.decisions.length && !meetingMemory[meeting.id]?.actions.length && <p className="meeting-memory-empty">No decisions, stated plans, or action items are recorded for this meeting yet.</p>}
                             </div>
                           )}
                         </div>

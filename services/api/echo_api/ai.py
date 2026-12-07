@@ -10,6 +10,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from .config import settings
 from .database import get_db
 from .models import ActionItem, Chunk, Decision, Document, KnowledgeUnit, Meeting
+from .meeting_commitments import extract_explicit_commitments
 from .answer_format import (
     UNAVAILABLE_ANSWER,
     collect_source_references,
@@ -962,6 +963,70 @@ async def _get_existing_decisions(
     return decisions
 
 
+async def _persist_meeting_decisions(
+    db: AsyncSession,
+    meeting: Meeting,
+    candidates: list[dict],
+) -> None:
+    """Persist only confirmed decisions and explicitly stated team plans."""
+    rows = (await db.execute(
+        select(Decision, KnowledgeUnit)
+        .join(KnowledgeUnit, Decision.knowledge_unit_id == KnowledgeUnit.id)
+        .where(KnowledgeUnit.source_meeting_id == meeting.id)
+    )).all()
+    existing_by_text = {
+        decision.decision_text.strip().casefold(): (decision, unit)
+        for decision, unit in rows
+    }
+    changed = False
+    for item in candidates:
+        candidate_status = item.get("status")
+        if candidate_status not in {"confirmed", "planned"}:
+            continue
+        text_value = str(item.get("text") or "").strip()[:1000]
+        evidence = str(item.get("evidence") or "").strip()[:500]
+        if not text_value or not evidence or evidence.casefold() not in (meeting.transcript_text or "").casefold():
+            continue
+
+        key = text_value.casefold()
+        status = "active" if candidate_status == "confirmed" else "planned"
+        rationale = str(item.get("rationale") or "").strip()[:700]
+        existing = existing_by_text.get(key)
+        if existing:
+            decision, unit = existing
+            decision.status = status
+            decision.rationale = [rationale] if rationale else []
+            unit.source_excerpt = evidence
+            unit.content = text_value
+            changed = True
+            continue
+
+        unit = KnowledgeUnit(
+            unit_type="decision",
+            title=text_value[:500],
+            content=text_value,
+            status="active",
+            source_meeting_id=meeting.id,
+            source_excerpt=evidence,
+            confidence=0.9,
+        )
+        db.add(unit)
+        await db.flush()
+        decision = Decision(
+            knowledge_unit_id=unit.id,
+            decision_text=text_value,
+            rationale=[rationale] if rationale else [],
+            status=status,
+            decided_at=meeting.started_at,
+        )
+        db.add(decision)
+        existing_by_text[key] = (decision, unit)
+        changed = True
+
+    if changed:
+        await db.commit()
+
+
 @router.post("/api/meetings/{meeting_id}/insights")
 async def get_meeting_insights(
     meeting_id: str,
@@ -1087,7 +1152,7 @@ Return ONLY one valid JSON object with this exact shape:
   "earlier_in_meeting": "A concise summary of what was discussed earlier in this SAME meeting, based only on the earlier portion of this meeting transcript. Empty string if there is not enough earlier discussion.",
   "topics": [{"name": "short topic", "detail": "brief explanation"}],
   "insights": [{"title": "short title", "detail": "useful context", "kind": "context|risk|question|suggestion"}],
-  "decision_candidates": [{"text": "decision wording", "status": "confirmed|proposed|unclear", "evidence": "exact short excerpt from transcript", "rationale": "why"}],
+  "decision_candidates": [{"text": "decision wording", "status": "confirmed|planned|proposed|unclear", "evidence": "exact short excerpt from transcript", "rationale": "why"}],
   "action_items": [{"task": "task", "owner": null, "due": null, "evidence": "exact short excerpt"}]
 }
 
@@ -1106,6 +1171,7 @@ Rules:
 - If the transcript has not yet developed an earlier topic, return an empty earlier_in_meeting string.
 - Distinguish stored facts from new statements in this meeting.
 - A decision is confirmed ONLY when the transcript clearly indicates agreement or finalization.
+- A direct team commitment about future work (for example, "we will" or "we are going to") is a planned item, not a finalized decision.
 - If people are brainstorming, mark it proposed or unclear.
 - Never invent a date, owner, technology, fact, or decision.
 - Do not treat stored facts as newly made meeting decisions.
@@ -1128,6 +1194,8 @@ Rules:
         )
         parsed = _extract_json_object(raw)
     except HTTPException as provider_error:
+        fallback_decisions = extract_explicit_commitments(transcript)
+        await _persist_meeting_decisions(db, meeting, fallback_decisions)
         # Return database-backed context even if the model provider fails.
         sentences = [
             " ".join(part.split())
@@ -1194,7 +1262,7 @@ Rules:
                 for item in known_facts
             ],
             "previous_decisions": existing_decisions,
-            "decisions": [],
+            "decisions": fallback_decisions,
             "action_items": [],
             "insights": [{
                 "title": "Saved context",
@@ -1209,6 +1277,19 @@ Rules:
     topics = parsed.get("topics", [])
     insights = parsed.get("insights", [])
     decision_candidates = parsed.get("decision_candidates", [])
+    if not isinstance(decision_candidates, list):
+        decision_candidates = []
+    decision_candidates = [item for item in decision_candidates if isinstance(item, dict)]
+    for explicit in extract_explicit_commitments(transcript):
+        existing_candidate = next((
+            candidate for candidate in decision_candidates
+            if str(candidate.get("evidence") or "").strip().casefold()
+            == explicit["evidence"].casefold()
+        ), None)
+        if existing_candidate is None:
+            decision_candidates.append(explicit)
+        else:
+            existing_candidate.update(explicit)
     action_items = parsed.get("action_items", [])
 
     # Validate that every proposed evidence excerpt really appears in
@@ -1226,7 +1307,7 @@ Rules:
             continue
         if evidence.casefold() not in transcript.casefold():
             continue
-        if status not in {"confirmed", "proposed", "unclear"}:
+        if status not in {"confirmed", "planned", "proposed", "unclear"}:
             status = "unclear"
 
         validated_decisions.append({
@@ -1242,54 +1323,8 @@ Rules:
             ),
         })
 
-    # Persist only decisions whose wording is explicitly supported by this
-    # meeting transcript. Repeated live snapshots update the same record.
-    existing_decisions = (await db.execute(
-        select(Decision, KnowledgeUnit)
-        .join(KnowledgeUnit, Decision.knowledge_unit_id == KnowledgeUnit.id)
-        .where(KnowledgeUnit.source_meeting_id == meeting_id)
-    )).all()
-    existing_by_text = {
-        decision.decision_text.strip().casefold(): (decision, unit)
-        for decision, unit in existing_decisions
-    }
-    saved_decisions = False
-    for item in validated_decisions:
-        if item["status"] != "confirmed":
-            continue
-        key = item["text"].strip().casefold()
-        if key in existing_by_text:
-            decision, unit = existing_by_text[key]
-            unit.source_excerpt = item["evidence"]
-            unit.content = item["text"]
-            decision.rationale = [item["rationale"]] if item["rationale"] else []
-            saved_decisions = True
-            continue
-
-        unit = KnowledgeUnit(
-            unit_type="decision",
-            title=item["text"][:500],
-            content=item["text"],
-            status="active",
-            source_meeting_id=meeting_id,
-            source_excerpt=item["evidence"],
-            confidence=0.9,
-        )
-        db.add(unit)
-        await db.flush()
-        decision = Decision(
-            knowledge_unit_id=unit.id,
-            decision_text=item["text"],
-            rationale=[item["rationale"]] if item["rationale"] else [],
-            status="active",
-            decided_at=meeting.started_at,
-        )
-        db.add(decision)
-        existing_by_text[key] = (decision, unit)
-        saved_decisions = True
-
-    if saved_decisions:
-        await db.commit()
+    # Repeated live snapshots update the same source-backed decision record.
+    await _persist_meeting_decisions(db, meeting, validated_decisions)
 
     safe_topics = [
         {
