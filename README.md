@@ -6,7 +6,7 @@
 </p>
 
 <p align="center">
-  An AI-powered organizational memory system that transforms scattered conversations, documents, and decisions into connected, searchable, and continuously evolving knowledge.
+  An AI powered organizational memory system that transforms scattered conversations, documents, and decisions into connected, searchable, and continuously evolving knowledge.
 </p>
 
 <p align="center">
